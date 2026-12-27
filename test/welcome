@@ -1,0 +1,31 @@
+#!/bin/bash
+# The notification that asks for the setup: once, and only when it is needed.
+[[ -n ${B:-} ]] || exec "$(dirname "$0")/isolated" "$(readlink -f "$0")" "$@"
+shell=/usr/share/omarchy/shell; fail=0; ID=io.github.davszp.omarchy-beeper
+check() { if [[ $2 == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; fail=1; fi; }
+mkdir -p "$B/shell/plugin" "$HOME/.local/bin" "$HOME/.config/omarchy"; for d in Commons Ui; do cp -r "$shell/$d" "$B/shell/"; done
+cp "$HERE"/../{*.qml,*.js,manifest.json,install} "$B/shell/plugin/"; cp "$HERE/welcome-shell.qml" "$B/shell/shell.qml"
+# Stand-ins, so that nothing reaches the desktop.
+printf '#!/bin/bash\nprintf "%%s|" "$@" >>"%s/cards"; echo >>"%s/cards"\n' "$B" "$B" >"$HOME/.local/bin/omarchy-notification-send"
+printf '#!/bin/bash\nexec quickshell ipc -p "%s/shell" call "$@"\n' "$B" >"$HOME/.local/bin/omarchy-shell"
+chmod +x "$HOME"/.local/bin/omarchy-*; export PATH=$HOME/.local/bin:$PATH; touch "$B/cards"
+printf 'output * resolution 400x200\n' >"$B/sway"
+WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c "$B/sway" >"$B/sway.log" 2>&1 & sway=$!
+for _ in {1..50}; do [[ -S $XDG_RUNTIME_DIR/wayland-1 ]] && break; sleep .1; done
+export WAYLAND_DISPLAY=wayland-1 QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software OMARCHY_PATH=/usr/share/omarchy
+json=$HOME/.config/omarchy/shell.json; marker=$HOME/.local/state/omarchy-beeper/installed
+start() { quickshell -p "$B/shell" >"$B/log" 2>&1 & qs=$!; for _ in {1..60}; do grep -q 'Configuration Loaded' "$B/log" && break; sleep .1; done; sleep "$1"; }
+stop() { kill "$qs"; wait "$qs" 2>/dev/null; cat "$B/log" >>"$B/logs"; }
+cards() { wc -l <"$B/cards"; }
+entry() { echo "{\"bar\":{\"layout\":{\"right\":[{\"id\":\"$ID\"$1}]}}}" >"$json"; }
+
+entry ',"showUnreadDot":false'; start 3
+check "just added: one card, with two bars" "$(cards)" 1
+check "remembered, and other settings kept" "$(jq -c '.bar.layout.right[0]' "$json")" "{\"id\":\"$ID\",\"showUnreadDot\":false,\"reminded\":true}"
+read -r card <"$B/cards"; check "clicking it" "${card#*--exec|}" "omarchy-shell|$ID|open|"
+omarchy-shell "$ID" open; sleep .4; check "opens the setup" "$(grep -c 'OPEN true' "$B/log")" 1; stop
+start 3; check "not again after a restart" "$(cards)" 1; stop
+: >"$B/cards"; entry ''; mkdir -p "${marker%/*}"; echo 1 >"$marker"; start 3; check "not when it is set up" "$(cards)" 0; stop
+rm -r "${marker%/*}"; echo '{"bar":{"layout":{"right":[]}}}' >"$json"; start 3; check "not when it is not in the bar" "$(cards)" 0; stop
+check "no warnings" "$(grep -E 'WARN|ERROR' "$B/logs" | grep 'plugin/' | grep -v 'outside of the config' | head -5)" ""
+kill $sway 2>/dev/null; exit $fail

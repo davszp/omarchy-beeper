@@ -158,6 +158,7 @@ Panel {
     function open(): void { root.open() }
     function close(): void { root.close() }
     function toggle(): void { root.toggle() }
+    function reminded(): void { root.save("reminded", true) }
     function toggleSetting(key: string): string {
       if (!Model.settings.some(s => s.key === key)) return "unknown setting"
       if (key === "liveTheming" || key === "messageNotifications") return "ask in the panel"

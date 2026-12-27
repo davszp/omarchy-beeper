@@ -20,7 +20,7 @@ allow it in Beeper; see [What quick reply can do](#what-quick-reply-can-do).
 
     omarchy plugin add https://github.com/davszp/omarchy-beeper --enable
 
-Then click the Beeper icon in the bar. It says what the setup adds, asks whether you want live theming, and changes
+Then click the notification, or the Beeper icon in the bar. It says what the setup adds, asks whether you want live theming, and changes
 nothing until you press **Set up**. Needs Beeper itself (the package `beeper-bin`), and `jq`, `python`, `busctl`,
 `hyprctl` and `uwsm-app`, which Omarchy has.
 

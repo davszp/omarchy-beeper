@@ -55,6 +55,22 @@ Scope {
     path: Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-beeper.access"
     onTextChanged: root.access.reread()
   }
+
+  // Once after the plugin was added: nothing changes until the setup has run,
+  // which looks as if it did not work. Kept in the plugin's own settings, so
+  // that it goes with them.
+  readonly property WatchedFile marker: WatchedFile { path: root.home + "/.local/state/omarchy-beeper/installed" }
+  readonly property WatchedFile launcher: WatchedFile { path: "/usr/share/applications/beeper.desktop" }
+  Timer {
+    interval: 1500
+    running: settings.id !== undefined && settings.reminded !== true && !marker.text && launcher.text !== ""
+    onTriggered: {
+      Quickshell.execDetached(["omarchy-notification-send", "-g", "󰍡", "-t", "20000", "Finish setting up Beeper",
+        "Nothing has changed yet. Click here, or the Beeper icon in the bar.", "--exec", "omarchy-shell", SendKey.ID, "open"])
+      Quickshell.execDetached(["omarchy-shell", SendKey.ID, "reminded"])
+    }
+  }
+
   readonly property bool enabled: settings.messageNotifications === true && access.text.trim() === "yes"
   onEnabledChanged: {
     helper.running = enabled
