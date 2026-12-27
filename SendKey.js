@@ -42,7 +42,7 @@ function choose(settings, config) {
 }
 
 function label(key) {
-  return key.split("+").map(function (p) { return p.charAt(0).toUpperCase() + p.slice(1) }).join(" + ")
+  return key.split("+").map(function (p) { return p === "command" ? "Super" : p.charAt(0).toUpperCase() + p.slice(1) }).join(" + ")
 }
 
 function name(key) {
@@ -73,6 +73,6 @@ function problem(key) {
   if (key === OPEN) return label(key) + " opens the chat in Beeper"
   if (parts.indexOf("ctrl") < 0 && parts.indexOf("alt") < 0) return "Use Enter, or hold Ctrl or Alt"
   if (/^(up|down|left|right|backspace|delete|home|end)$/.test(last) || (parts.indexOf("alt") < 0 && /^[acvxyz]$/.test(last)))
-    return label(key) + " already edits text"
+    return label(key) + " is used for text editing"
   return ""
 }

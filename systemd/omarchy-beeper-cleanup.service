@@ -1,5 +1,5 @@
 [Unit]
-Description=Put everything back after the Beeper plugin was removed
+Description=Restore the original files after the Beeper plugin is removed
 ConditionPathExists=!%h/.config/omarchy/plugins/io.github.davszp.omarchy-beeper/manifest.json
 
 # "omarchy plugin remove" only deletes the plugin's folder, so this is a copy

@@ -1,5 +1,5 @@
 [Unit]
-Description=Notice when the Beeper plugin is removed from Omarchy
+Description=Watch for removal of the Omarchy Beeper plugin
 
 [Path]
 PathChanged=%h/.config/omarchy/plugins

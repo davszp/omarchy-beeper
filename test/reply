@@ -50,11 +50,11 @@ cards() { omarchy-shell notifications count; }
 asked() { sleep "${2:-.3}"; grep -c -- "$1" "$B/asked"; }
 until_on() { for _ in {1..60}; do [[ $(tell x '{}' | jq .sockets) == 1 && $(state .on) == true ]] && break; sleep .1; done; }
 sleep 1; check "nothing without access" "$(state .on)$(asked .)" false0
-tell set '{"answer":"no"}' >/dev/null; "$helper" connect 2>"$B/err"; check "refused in Beeper" "$(<"$B/err")/$(ls -m "$state")/$(state .on)" "It was not allowed in Beeper./client/false"
+tell set '{"answer":"no"}' >/dev/null; "$helper" connect 2>"$B/err"; check "refused in Beeper" "$(<"$B/err")/$(ls -m "$state")/$(state .on)" "Access was denied in Beeper./client/false"
 tell set '{"answer":"yes"}' >/dev/null; "$helper" connect; until_on; sleep .3
 check "allowed: connected, known only once" "$(state .on) $(grep -c register "$B/asked") $(stat -c %a "$state/access-key")" "true 1 600"
 check "asks for all chats, answers a ping" "$(grep -c '^events hi {"type": "subscriptions.set", "chatIDs": \["\*"\]}' "$B/asked")" 1
-for h in "Quick reply is connected" "Quick reply is not connected"; do omarchy-notification-dismiss "$h"; done >/dev/null; sleep .4
+for h in "Quick reply connected" "Could not connect quick reply"; do omarchy-notification-dismiss "$h"; done >/dev/null; sleep .4
 xdotool mousemove 300 500 click 1; sleep .3
 if [[ ${PART:-} == history ]]; then
   chosen() { key super+shift+alt+comma; sleep .7; key super+ctrl+comma; sleep .4; for _ in $(seq "$1"); do key Down; done; grim "$OUT/history.png"; key Return; sleep .5; }

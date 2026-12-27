@@ -9,7 +9,7 @@ for choice in '' ',"liveTheming":false' ',"liveTheming":"yes"'; do
   echo "{\"bar\":{\"layout\":{\"right\":[{\"id\":\"io.github.davszp.omarchy-beeper\"$choice}]}}}" >"$J"
   omarchy-beeper start; sleep 5; pid=$(pgrep -xo beepertexts)
   check "{${choice#,}} no pipe flag" "$(grep -ca -- --remote-debugging "/proc/$pid/cmdline")" 0
-  check "status" "$(omarchy-beeper status | grep Live)" "Live theming: off, changes show when Beeper starts"
+  check "status" "$(omarchy-beeper status | grep Live)" "Live theming: off (theme and font changes apply on next start)"
   [[ -n $choice ]] || { cp "$1/css/tokyo-night.css" "$T"; omarchy-beeper sync; check "sync exit" $? 0; check "saved for the next start" "$(color "$css")" "$(color "$T")"
     omarchy-beeper open; check "opens" "$(sleep .5; xdotool search --onlyvisible --name '^Beeper$' | wc -l)" 1; }
   omarchy-beeper quit; sleep 1.5

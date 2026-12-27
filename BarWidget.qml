@@ -123,7 +123,7 @@ Panel {
 
   function describe(row) {
     if (row.key !== "replyLikeBeeper") return row.description
-    return ownSendKey ? "Off: with your own key" : "Beeper sends with " + sendKey
+    return ownSendKey ? "Using custom key" : "Beeper uses " + sendKey
   }
 
   function moveCursor(dx, dy) {
@@ -240,7 +240,7 @@ Panel {
             visible: root.pageName === "setup"
             width: column.width
             label: "Live theming"
-            description: "Change the look while Beeper runs"
+            description: "Update appearance while Beeper runs"
             checked: root.liveChoice
             hasCursor: root.cursor === 0
             activeFocusOnTab: false
@@ -251,7 +251,7 @@ Panel {
           Text {
             visible: root.pageName === "setup"
             width: parent.width
-            text: root.working ? "Setting up…" : root.failure ? "That did not work: " + root.failure : Model.LIVE
+            text: root.working ? "Setting up…" : root.failure ? "Setup failed: " + root.failure : Model.LIVE
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             color: root.failure && !root.working ? Commons.Color.urgent : Qt.darker(Commons.Color.foreground, 1.5)
@@ -262,7 +262,7 @@ Panel {
           Text {
             visible: root.pageName === "replyOn" && text !== ""
             width: parent.width
-            text: root.working ? "Waiting for your answer in Beeper…" : root.replyFailure ? "That did not work: " + root.replyFailure : ""
+            text: root.working ? "Waiting for approval in Beeper…" : root.replyFailure ? "Connection failed: " + root.replyFailure : ""
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             color: root.replyFailure && !root.working ? Commons.Color.urgent : Qt.darker(Commons.Color.foreground, 1.5)
@@ -294,7 +294,7 @@ Panel {
             width: column.width
             bordered: true
             text: !root.recording ? "Send with " + root.sendKey + "  (change)"
-                  : root.recordingProblem || "Press the new key, Esc cancels"
+                  : root.recordingProblem || "Press a shortcut (Esc to cancel)"
             hasCursor: root.cursor === root.switchCount
             onHovered: function (over) { if (over) root.cursor = root.switchCount }
             onClicked: root.recording = true
@@ -328,7 +328,7 @@ Panel {
           Text {
             visible: !root.page && !root.isOn("liveTheming")
             width: parent.width
-            text: "Look changes show when Beeper next starts"
+            text: "Theme and font changes apply on next start"
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             color: Qt.darker(Commons.Color.foreground, 1.5)

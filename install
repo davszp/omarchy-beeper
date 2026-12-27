@@ -168,26 +168,27 @@ ask_live_theming() {
 
 LIVE THEMING
 
-Beeper only reads its colors when it starts. To change them while it runs, this
-turns on Chromium's remote control for Beeper (Beeper is built on Chromium, like
-Chrome). Remote control means full control: reading chats, sending messages.
+Beeper only loads custom.css at startup. To update it while Beeper runs, this
+enables Chromium remote debugging (the DevTools protocol) for Beeper. Remote
+debugging grants full control: reading chats and sending messages.
 
-So it is locked to one small helper that starts with Beeper:
+Access is locked to one small helper that starts with Beeper:
 
-  - It is a private connection between the helper and Beeper. Other programs,
+  - It uses a private socket pair between the helper and Beeper. Other programs,
     websites, other computers and other users cannot connect to it.
-  - The helper only sends Beeper its style file (colors, font, font size). It
-    takes no other orders.
+  - The helper only injects Beeper's custom.css (colors, font, font size). It
+    accepts no other commands.
 
-What remains: a harmful program running under your account can still read
-Beeper's files, or restart Beeper with a remote control of its own. It can do
+Residual risk: a malicious program running under your account can still read
+Beeper's files, or restart Beeper with remote debugging of its own. It can do
 that without this project too.
 
-  Yes  Beeper changes together with your theme.
-  No   The remote control stays off. Beeper still opens fast, and gets your
-       theme the next time it starts.
+  Yes  Beeper updates immediately when your theme or font changes.
+  No   Remote debugging stays off. Beeper still opens fast, and applies theme
+       and font changes the next time it starts.
 
-You can change it later in the settings: right-click Beeper in the bar. README.md explains how it is secured.
+You can change it later in the settings: right-click Beeper in the bar.
+docs/security.md explains how it is secured.
 
 TEXT
   gum confirm --default="${current:-false}" "Turn on live theming?" >&2 || code=$?
@@ -259,9 +260,9 @@ uninstall() {
     # Someone who was reading messages should go on getting them.
     if $WAS_RUNNING; then setsid uwsm-app -- beeper.desktop </dev/null >/dev/null 2>&1 & fi
     if [[ -e $PLUGIN_DIR || -L $PLUGIN_DIR ]]; then omarchy-plugin-remove "$PLUGIN" --yes >/dev/null || true; fi
-    omarchy-notification-send -g 󰍡 "Beeper is as it was before" "The Beeper plugin and its changes are gone." || true
+    omarchy-notification-send -g 󰍡 "Beeper plugin uninstalled" "The plugin was removed and your original files were restored." || true
   fi
-  echo "Removed, and everything it changed is as it was."
+  echo "Uninstalled omarchy-beeper and restored all modified files."
 }
 
 RESTART=false
@@ -285,7 +286,7 @@ case "${1:-}" in
   *) echo "Usage: ./install [--live-theming | --no-live-theming | --uninstall]" >&2; exit 1 ;;
 esac
 
-[[ -f /usr/share/applications/beeper.desktop ]] || fail "Beeper is not installed. It is the package beeper-bin."
+[[ -f /usr/share/applications/beeper.desktop ]] || fail "Beeper is not installed. Install the beeper-bin package first."
 [[ $(readlink -f "$PLUGIN_DIR") == "$HERE" ]] || fail "Add the plugin first: omarchy plugin add https://github.com/davszp/omarchy-beeper --enable"
 if [[ $LIVE == ask ]]; then
   LIVE=$(ask_live_theming) || fail "Cancelled, nothing was changed."
@@ -335,8 +336,9 @@ fi
 if [[ $(live_choice) == true && $(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo 0) == 0 ]]; then
   cat >&2 <<'TEXT'
 Warning: this system lets your programs debug each other (kernel.yama.ptrace_scope
-is 0 or missing), so one could take over Beeper and its remote control. That is
-true of every app you run. Setting it to 1 closes this; see README.md.
+is 0 or missing), so another process could attach to Beeper and its remote
+debugging session. That is true of every app you run. Setting it to 1 prevents
+this; see docs/security.md.
 TEXT
 fi
 echo "$SETUP" >"$STATE/installed"
@@ -349,6 +351,6 @@ elif [[ $(live_choice) != "$LIVE" ]]; then
 elif [[ $LIVE == true ]]; then
   echo "Installed with live theming."
 else
-  echo "Installed without live theming: theme changes show when Beeper starts."
+  echo "Installed without live theming. Theme and font changes apply on next start."
 fi
-$RESTART || echo "If Beeper is running, quit it and open it once from the bar."
+$RESTART || echo "If Beeper is running, restart it: omarchy-beeper restart, or quit and reopen it from the bar."

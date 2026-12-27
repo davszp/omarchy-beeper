@@ -1,5 +1,5 @@
 [Unit]
-Description=Update Beeper as soon as the Omarchy theme or the terminal font size changes
+Description=Update Beeper when the Omarchy theme, terminal font size or plugin settings change
 # Never give up after a burst of changes, such as switches flipped quickly.
 StartLimitIntervalSec=0
 

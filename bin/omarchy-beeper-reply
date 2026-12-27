@@ -178,7 +178,7 @@ def connect():
         except OSError:
             time.sleep(0.25)
     else:
-        raise Problem("Beeper did not answer. Open it and try again.")
+        raise Problem("Beeper did not respond. Make sure Beeper is open and try again.")
 
     # Beeper never visits this address: the answer comes back on this request.
     back = f"http://{HOST}/omarchy-quick-reply"
@@ -195,11 +195,11 @@ def connect():
             "clientInfo": {"name": NAME, "clientID": client}, "scopes": ["read", "write"], "scope": "read write",
             "redirectUri": back, "state": state, "codeChallenge": challenge, "codeChallengeMethod": "S256"}, timeout=APPROVAL)
     except TimeoutError:
-        raise Problem("Nobody answered in Beeper.") from None
+        raise Problem("Timed out waiting for approval in Beeper.") from None
     if answer.get("error") == "access_denied":
-        raise Problem("It was not allowed in Beeper.")
+        raise Problem("Access was denied in Beeper.")
     if not answer.get("code") or answer.get("state") != state:
-        raise Problem("Nobody answered in Beeper, or it could not give access.")
+        raise Problem("Approval in Beeper timed out or failed.")
     key = ask("POST", "/oauth/token", {"grant_type": "authorization_code", "code": answer["code"], "code_verifier": proof,
                                        "client_id": client})["access_token"]
     # Kept for an uninstall that runs when the plugin's folder is already gone.
@@ -215,7 +215,7 @@ def disconnect():
         try:
             ask("POST", "/oauth/revoke", {"token": key}, timeout=5)
         except (OSError, Problem, Refused):
-            print("Beeper is not running, so the key was only deleted here.", file=sys.stderr)
+            print("Could not revoke the access token in Beeper; deleted the local copy only.", file=sys.stderr)
 
 
 def notify(headline, text):
@@ -427,11 +427,11 @@ class Bridge:
         except Problem as error:
             return self.tell(type="sent", ref=order["ref"], ok=False, error=short(str(error), 200))
         except Refused:
-            return self.tell(type="sent", ref=order["ref"], ok=False, error="Beeper no longer allows it.")
+            return self.tell(type="sent", ref=order["ref"], ok=False, error="Beeper no longer accepts the access token. Turn on Message notifications again.")
         except TimeoutError:
-            return self.tell(type="sent", ref=order["ref"], ok=False, error="Beeper did not answer. Look in the chat before you send it again.")
+            return self.tell(type="sent", ref=order["ref"], ok=False, error="Beeper did not respond. Check the chat before sending again.")
         except OSError:
-            return self.tell(type="sent", ref=order["ref"], ok=False, error="Beeper is not running.")
+            return self.tell(type="sent", ref=order["ref"], ok=False, error="Could not reach Beeper. Make sure it is running.")
         self.tell(type="sent", ref=order["ref"], ok=True)
         self.saw(order)
         # Beeper took it. Whether the network did shows a little later.
@@ -479,7 +479,7 @@ class Bridge:
                 # Once could be a Beeper that is still starting.
                 if refused == 3:
                     forget()
-                    notify("Quick reply is off", "Beeper no longer allows it. Switch message notifications on again in the bar.")
+                    notify("Quick reply turned off", "Beeper no longer accepts the access token. Right-click the bar icon and turn on Message notifications again.")
                     return
             except (OSError, Problem, ValueError, http.client.HTTPException):
                 pass
@@ -502,12 +502,12 @@ def main():
         try:
             connect()
         except (Problem, Refused, OSError, KeyError, http.client.HTTPException) as error:
-            text = str(error) if isinstance(error, Problem) else "Beeper did not answer as expected."
+            text = str(error) if isinstance(error, Problem) else "Unexpected response from Beeper."
             store(STATUS, f"failed: {text}")
-            notify("Quick reply is not connected", text)
+            notify("Could not connect quick reply", text)
             sys.exit(text)
         store(STATUS, "done")
-        notify("Quick reply is connected", "New messages show here. Super and the comma key replies.")
+        notify("Quick reply connected", "New messages will appear as notifications. Press Super + , to reply.")
     else:
         sys.exit("Usage: omarchy-beeper-reply <connect | disconnect | run>")
 

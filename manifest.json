@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "author": "davszp",
   "license": "MIT",
-  "description": "Unofficial. Makes Beeper feel at home: opens instantly, follows the theme and font, shows unread messages in the bar, and answers messages from their notification.",
+  "description": "Unofficial. Makes Beeper feel at home: opens instantly, follows the theme and font, marks unread messages in the bar, and lets you reply from notifications.",
   "kinds": [
     "bar-widget",
     "service"
@@ -66,13 +66,13 @@
       {
         "key": "liveTheming",
         "type": "boolean",
-        "label": "Live theming (remote control, see README)",
+        "label": "Live theming (remote debugging, see README)",
         "defaultValue": false
       },
       {
         "key": "messageNotifications",
         "type": "boolean",
-        "label": "Message notifications (needs access, see README)",
+        "label": "Message notifications (needs access to your chats, see README)",
         "defaultValue": false
       },
       {
@@ -84,13 +84,13 @@
       {
         "key": "replyLikeBeeper",
         "type": "boolean",
-        "label": "Quick reply sends like Beeper",
+        "label": "Use Beeper's send key for quick reply",
         "defaultValue": true
       },
       {
         "key": "replySendKey",
         "type": "string",
-        "label": "Quick reply send key, if not like Beeper",
+        "label": "Custom quick reply send key",
         "defaultValue": "enter"
       }
     ]

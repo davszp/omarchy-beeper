@@ -189,7 +189,7 @@ build_css() {
     [[ -f $THEME_CSS ]] || return 1
     # Keep the previous colors rather than apply half a theme, or a foreign one.
     if ! theme_css_is_ours; then
-      echo "Skipping Beeper theme: beeper.css is not our template filled with plain colors." >&2
+      echo "Skipping Beeper theme: $THEME_CSS does not match the trusted template." >&2
       return 1
     fi
   fi
@@ -282,7 +282,7 @@ sync_theme() {
   for _ in {1..5}; do
     save_css "$css"
     if live_theming && beeper_pid >/dev/null && ! apply_live; then
-      echo "Saved, but this Beeper cannot be themed live. Restart it once." >&2
+      echo "CSS saved, but it could not be applied to the running Beeper. Restart Beeper once." >&2
       return 1
     fi
     newer=$(build_css "${1:-}") || return 0
@@ -314,7 +314,7 @@ open_beeper() {
 
   # Links come from other programs. None of them may pass Beeper a flag.
   for arg in "$@"; do
-    [[ $arg != -* ]] || { echo "Not a link: $arg" >&2; return 1; }
+    [[ $arg != -* ]] || { echo "Not a link: $arg (options cannot be passed to Beeper)" >&2; return 1; }
   done
 
   if pid=$(beeper_pid); then
@@ -374,11 +374,11 @@ show_status() {
   fi
   echo "Beeper is running (pid $pid)"
   if live_theming; then
-    if live_helper >/dev/null; then echo "Live theming: on"; else echo "Live theming: on once Beeper is restarted"; fi
+    if live_helper >/dev/null; then echo "Live theming: on"; else echo "Live theming: enabled in settings (restart Beeper to activate)"; fi
   elif grep -qa -- --remote-debugging-pipe "/proc/$pid/cmdline"; then
-    echo "Live theming: off once Beeper is restarted"
+    echo "Live theming: disabled in settings (still active until Beeper restarts)"
   else
-    echo "Live theming: off, changes show when Beeper starts"
+    echo "Live theming: off (theme and font changes apply on next start)"
   fi
   if tray_item "$pid" >/dev/null; then echo "Fast opening: on"; else echo "Fast opening: off (no tray icon)"; fi
 }

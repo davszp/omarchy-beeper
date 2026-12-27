@@ -106,7 +106,7 @@ def start(command):
 def main():
     css_path, state_path, command = sys.argv[1], sys.argv[2], sys.argv[3:]
     if ctypes.CDLL(None).prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0:
-        sys.exit("Cannot protect the remote control, so not starting it.")
+        sys.exit("Could not protect the remote debugging connection, so Beeper was not started.")
     signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
     beeper, remote = start(command)
 

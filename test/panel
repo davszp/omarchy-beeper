@@ -48,7 +48,7 @@ sleep .3; grim "$OUT/panel-off.png"
 own() { saved | jq -r '"\(.replyLikeBeeper) \(.replySendKey)"'; }
 xdotool mousemove 5 690; key Down; key Return; check "notifications are explained first" "$(call test page) $(saved | jq -r .messageNotifications)" "replyOn null"; sleep .2; grim "$OUT/panel-reply.png"
 key Down; key Return; check "then Beeper is asked" "$(cat "$B/commands")" "reply connect"; echo working >"$asking"; sleep .3; grim "$OUT/panel-reply-wait.png"; key Return; check "once" "$(wc -l <"$B/commands")" 1
-echo "failed: It was not allowed in Beeper." >"$asking"; sleep .3; check "a no is shown" "$(call test page)" replyOn; grim "$OUT/panel-reply-no.png"
+echo "failed: Access was denied in Beeper." >"$asking"; sleep .3; check "a no is shown" "$(call test page)" replyOn; grim "$OUT/panel-reply-no.png"
 echo yes >"${marker%/*}/connected"; echo "done" >"$asking"; sleep .4; check "a yes switches it on" "$(call test page)/$(saved | jq -r .messageNotifications)" "/true"
 for _ in 1 2 3 4 5; do key Down; done; key Down; : >"$B/commands"
 key Down; key Return; check "the history can be switched off" "$(saved | jq -r .keepInHistory)" false; grim "$OUT/panel-history.png"
