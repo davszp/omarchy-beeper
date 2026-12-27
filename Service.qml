@@ -22,7 +22,7 @@ Scope {
   readonly property string session: Date.now().toString(36)
   property int lastKey: 0
   property int revision: 0
-  readonly property string textFamily: "Liberation Sans"   // as in the cards
+  readonly property string textFamily: Style.font.family   // the Omarchy font; the cards have a fixed one
   property string current: ""   // the chat being answered
   property string notice: ""    // shown for a moment after sending
   property string noticeFor: "" // whose
@@ -341,9 +341,14 @@ Scope {
           Item {
             width: parent.width
             height: Math.max(face.height, words.y + words.height)
-            // At rest a card shows two lines and centres on those.
-            readonly property real resting: headline.height + words.spacing + Math.ceil(metrics.height) * Math.min(2, said.lineCount)
+            // At rest a card shows two lines and centres on those. The picture stays
+            // where the card had it, so that is measured in the card's font.
+            readonly property real resting: Math.max(cardTitle.implicitHeight, closeMark.implicitHeight) + words.spacing + Math.ceil(cardMetrics.height) * Math.min(2, cardSaid.lineCount)
+            readonly property real textHeight: headline.height + words.spacing + Math.ceil(metrics.height) * Math.min(2, said.lineCount)
             FontMetrics { id: metrics; font: said.font }
+            FontMetrics { id: cardMetrics; font: cardSaid.font }
+            Text { id: cardTitle; visible: false; text: title.text; textFormat: Text.PlainText; font { family: "Liberation Sans"; pixelSize: Style.font.title; bold: true } }
+            Text { id: cardSaid; visible: false; width: words.width; text: said.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; font { family: "Liberation Sans"; pixelSize: Style.font.title } }
             Text { id: closeMark; visible: false; text: "✕"; font.pixelSize: Math.round(Style.font.caption * 1.44) }
             Image {
               id: face
@@ -356,7 +361,7 @@ Scope {
             Column {
               id: words
               x: face.width + Style.space(12)
-              y: Math.max(0, (face.height - parent.resting) / 2)
+              y: Math.max(0, face.y + (face.height - parent.textHeight) / 2)
               width: parent.width - x
               spacing: Style.space(3)
               Item {

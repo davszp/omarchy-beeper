@@ -66,8 +66,8 @@ base=$(cards)
 says maya "Bring the green tent! 🏕️" >/dev/null; check "a message shows a card" "$(( $(cards) - base ))" 1; grim "$OUT/reply-1-card.png"
 xdotool type "work "; sleep .3; check "a card does not take the keyboard" "$(state .text)" ""
 key super+comma; sleep .4; grim "$OUT/reply-1b-open.png"; echo "from card to field: $(state .waited) ms"
-top() { magick "$OUT/reply-$1.png" -gravity NorthEast -crop 386x82+0+0 +repage "$OUT/top-$1.png"; }
-top 1-card; top 1b-open; check "the message stays where it was" "$(( $(magick compare -metric AE -fuzz 6% "$OUT/top-1-card.png" "$OUT/top-1b-open.png" null: 2>&1 | awk '{print int($1)}') < 40 ))" 1
+top() { magick "$OUT/reply-$1.png" -gravity NorthEast -crop 386x82+0+0 +repage -gravity NorthWest -crop 58x82+0+0 +repage "$OUT/top-$1.png"; }
+top 1-card; top 1b-open; check "the picture stays where it was" "$(( $(magick compare -metric AE -fuzz 6% "$OUT/top-1-card.png" "$OUT/top-1b-open.png" null: 2>&1 | awk '{print int($1)}') < 40 ))" 1
 check "Super + , opens the field, closes the card" "$(state '.current + " " + (.focus|tostring)') $(( $(cards) - base ))" "Maya true 0"
 xdotool type "Already by the door"; says tom "Got the tickets" >/dev/null
 check "another message leaves it alone" "$(state '.text + "/" + (.waiting|tostring)')" "Already by the door/1"; grim "$OUT/reply-2-field.png"
