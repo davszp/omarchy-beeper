@@ -65,5 +65,5 @@ for _ in 1 2 3 4 5 6 7 8 9; do call test move 0 -1 >/dev/null; done; for _ in 1 
 down; call test enter; sleep .5
 check "Open runs the command" "$(cat "$B/commands")" open
 check "and closes the panel" "$(grep -oE 'OPEN (true|false)' "$B/log" | tail -1)" "OPEN false"
-grep -E 'WARN|ERROR' "$B/log" | grep -vE 'outside of the config|qt.qpa|portal' | head -8
+check "no warnings" "$(grep -E 'WARN|ERROR' "$B/log" | grep -vE 'outside of the config|qt.qpa|portal|yprland|YPRLAND|qtengine|No file name specified' | head -5)" ""
 kill $tray $tray2 $qs $sway 2>/dev/null; exit $fail

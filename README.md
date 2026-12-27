@@ -28,8 +28,7 @@ Everything is a switch: right-click the icon to turn off the theme colors, font,
 message notifications, each on its own. With all theming off, Beeper looks the way it does without this plugin.
 
 **A message you missed:** Super + Shift + Alt + comma brings back Omarchy's last notifications, Super + Ctrl + comma gives
-them the keyboard. Pick one with Up and Down, and Enter opens its reply field. After Omarchy's bar restarted, an older one
-opens Beeper instead. Switch off **Keep in notification history** if you do not want messages kept there.
+them the keyboard. Pick one with Up and Down, and Enter opens its reply field. Switch off **Keep in notification history** if you do not want messages kept there.
 
 ## Uninstall
 

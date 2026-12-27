@@ -127,7 +127,7 @@ Scope {
     command: [root.folder + "bin/beeper-omarchy-reply", "run"]
     stdinEnabled: true
     stdout: SplitParser { onRead: function(line) { root.heard(JSON.parse(line)) } }
-    stderr: SplitParser { onRead: function(line) { console.warn(line) } }
+    stderr: SplitParser { onRead: function(line) { console.error(line) } }
     onExited: again.start()
   }
   Component.onCompleted: helper.running = enabled
@@ -137,6 +137,7 @@ Scope {
   function heard(event) {
     if (event.type === "message") return incoming(event)
     if (event.type === "sent") return answered(event)
+    if (event.type === "recalled" || event.type === "lost") return recalled(event)
     var id = keyOf(event.chat)
     if (!id) return
     if (event.type === "read" && id !== current && chats[id].unread > 0) { read(id); revision++ }
@@ -149,19 +150,46 @@ Scope {
     return top !== null && /^beeper(texts)?$/i.test(top.appId)
   }
 
+  // A card from before the bar last started, as in Omarchy's history. It names
+  // its chat, so the helper can look that up again.
+  property string recalling: ""
+  function recall(chat) {
+    if (!enabled || !chat) return recalled({ type: "lost", chat: "" })
+    recalling = chat
+    patience.restart()
+    order({ "do": "recall", chat: chat })
+  }
+  function recalled(event) {
+    if (event.chat !== recalling) return
+    recalling = ""
+    patience.stop()
+    if (event.type === "lost") { asked = 0; Quickshell.execDetached([beeper, "open"]); return }
+    var id = keyOf(event.chat)
+    if (!id) {
+      id = meet(event)
+      chats[id].messages = event.messages
+    }
+    open(id)
+  }
+  Timer { id: patience; interval: 4000; onTriggered: root.recalled({ type: "lost", chat: root.recalling }) }
+
   function incoming(event) {
     if (!enabled) return
-    var id = keyOf(event.chat)
-    if (!id) { id = session + "-" + (++lastKey); chats[id] = { chat: event.chat, messages: [], unread: 0, card: 0, busy: false, gone: false, next: null, onCard: "", last: "", saw: "", draft: "" } }
-    var c = chats[id]
-    c.name = event.name; c.platform = event.platform; c.image = event.image; c.canReply = event.canReply
+    var id = meet(event), c = chats[id]
     c.messages = c.messages.concat([{ mine: false, text: event.text }]).slice(-50)
-    c.at = Date.now()
-    c.last = event.id
     if (id === current) saw(c)
     // Whoever is in Beeper sees it there.
     if (id !== current && !inBeeper) { c.unread++; showCard(id) }
     revision++
+  }
+  function meet(event) {
+    var id = keyOf(event.chat)
+    if (!id) { id = session + "-" + (++lastKey); chats[id] = { chat: event.chat, messages: [], unread: 0, card: 0, busy: false, gone: false, next: null, onCard: "", last: "", saw: "", draft: "" } }
+    var c = chats[id]
+    c.name = event.name; c.platform = event.platform; c.image = event.image; c.canReply = event.canReply
+    c.at = Date.now()
+    c.last = event.id
+    return id
   }
 
   // Omarchy's cards read a few tags in their text, and the command that shows
@@ -182,7 +210,7 @@ Scope {
     if (settings.keepInHistory === false) args.push("--transient")
     if (c.card) args.push("-r", String(c.card))
     sender.createObject(root, { chatId: id, command: args.concat([headline, words(text),
-      "--exec", "bash", "-c", "[[ -p $2 ]] && echo \"$1 $EPOCHREALTIME\" 1<>\"$2\" || exec \"$3\" open", "reply", id, pipe, beeper]) }).running = true
+      "--exec", "bash", "-c", "[[ -p $2 ]] && echo \"$1 $EPOCHREALTIME $4\" 1<>\"$2\" || exec \"$3\" open", "reply", id, pipe, beeper, encodeURIComponent(c.chat)]) }).running = true
   }
   function posted(id, number) {
     var c = chats[id]
@@ -224,8 +252,8 @@ Scope {
       onRead: function(line) {
         var words = line.split(" ")
         root.asked = parseFloat(words[1]) * 1000 || 0
-        // An old card whose chat is not known any more.
-        if (root.open(words[0]) === "no such chat") { root.asked = 0; Quickshell.execDetached([root.beeper, "open"]) }
+        var chat = decodeURIComponent(words[2] || "")
+        if (!root.enabled || root.open(root.chats[words[0]] ? words[0] : root.keyOf(chat)) === "no such chat") root.recall(chat)
       }
     }
   }

@@ -31,8 +31,10 @@ put() { echo "$1" >"$2.new"; mv "$2.new" "$2"; }   # as the shell and Beeper sav
 beeper=$HOME/.config/BeeperTexts/config.json; bar=$HOME/.config/omarchy/shell.json; state=$HOME/.local/state/beeper-omarchy
 settings() { put '{"bar":{"right":[{"id":"io.github.davszp.beeper","messageNotifications":true'"$1"'}]}}' "$bar"; }
 put '{"keybindings":{}}' "$beeper"; settings
-[[ ${PART:-} != history ]] || { quickshell -p "$B/qr" >"$B/qr.log" 2>&1 & qr=$!; sleep 1.5; }   # its window comes first there, so below the cards
-quickshell -p "$B/shell" >"$B/log" 2>&1 & qs=$!; [[ ${PART:-} == history ]] || quickshell -p "$B/qr" >"$B/qr.log" 2>&1 & qr=$!
+field() { quickshell -p "$B/qr" >"$B/qr.log" 2>&1 & qr=$!; }
+[[ ${PART:-} != history ]] || { field; sleep 1.5; }   # its window comes first there, so below the cards
+quickshell -p "$B/shell" >"$B/log" 2>&1 & qs=$!
+[[ ${PART:-} == history ]] || field
 foot sh -c "stty -echo; cat >'$B/typed'" >/dev/null 2>&1 &
 : >"$B/asked"; serve() { /usr/bin/python3 -I "$HERE/fake-beeper-api.py" "$B/asked" "$HERE/faces" 2>"$B/api.log" & fake=$!; }
 serve
@@ -61,8 +63,8 @@ if [[ ${PART:-} == history ]]; then
   key super+shift+comma; says tom "Got the tickets" >/dev/null; says priya "Did you see the photos?" >/dev/null; ignore; chosen 1; check "the one picked from the history opens" "$(state '.current + " " + (.focus|tostring)')" "Tom true"; xdotool type "I am in"; key Return; check "and is answered" "$(asked 'send !tom:x "I am in"')" 1; ignore
   settings ',"keepInHistory":false'; sleep .4; before=$(jq length "$XDG_STATE_HOME/omarchy/notifications/history.json"); says maya "a secret" >/dev/null; ignore; sleep 1
   check "switched off: not kept on disk" "$(jq length "$XDG_STATE_HOME/omarchy/notifications/history.json")/$(grep -rl "a secret" "$XDG_STATE_HOME" | wc -l)" "$before/0"
-  settings; kill $qr; sleep .5; quickshell -p "$B/qr" >"$B/qr.log" 2>&1 & qr=$!; sleep 1; until_on; says priya "new one" >/dev/null; ignore; : >"$B/opened"
-  chosen 2; check "an old card after a restart opens Beeper, not another chat" "$(cat "$B/opened")/$(state .current)" "open/"; ignore
+  settings; kill $qr; sleep .5; field; sleep 1; until_on; says priya "new one" >/dev/null; ignore; : >"$B/opened"
+  chosen 2; check "an old card after a restart still opens its chat, with what was said" "$(cat "$B/opened")/$(state .current)/$(state .shown | tail -1)" "/Tom/Got the tickets"; grim "$OUT/recalled.png"; xdotool type "still me"; key Return; check "and can be answered" "$(asked 'send !tom:x "still me"')" 1; ignore
   "$helper" disconnect; sleep .6; : >"$B/opened"; chosen 0; check "also when switched off" "$(cat "$B/opened")" open
   kill $qs $qr $sway $fake 2>/dev/null; exit $fail
 fi
@@ -125,6 +127,6 @@ tell forget '{}' >/dev/null; for _ in {1..120}; do [[ $(state .on) == false ]] &
 check "access withdrawn in Beeper: off, key gone" "$(state .on)/$(ls -m "$state")" "false/access-helper, client"
 "$helper" connect; until_on; says maya "hi" >/dev/null; check "and on again" "$(state .last.Maya)" hi
 open Maya; "$helper" disconnect; sleep .6; check "switched off: field gone, access given back" "$(state .on)/$(state .current)/$(tell x '{}' | jq .keys)/$(ls -m "$state")" "false//0/access-helper, client"
-grep -hE 'WARN|ERROR' "$B/qr.log" | grep -vE 'outside of the config|qt.qpa|portal|yprland' | sort | uniq -c | head
+check "no warnings" "$(grep -hE 'WARN|ERROR' "$B/qr.log" | grep -vE 'outside of the config|qt.qpa|portal|yprland|YPRLAND|qtengine|No file name specified' | grep -v 'beeper-omarchy-reply: ' | sort -u | head -5)" ""
 cp "$B/qr.log" "$OUT/reply.log"; cp "$B/log" "$OUT/reply-shell.log"; cp "$B/api.log" "$OUT/reply-api.log"; cp "$B/asked" "$OUT/reply-asked"
 kill $qs $qr $sway $fake 2>/dev/null; exit $fail

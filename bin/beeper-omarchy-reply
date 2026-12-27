@@ -361,12 +361,31 @@ class Bridge:
         chat = self.ask("GET", path(chat_id))
         if quiet(chat):
             return
-        group = chat.get("type") == "group"
-        sender = short(line(message.get("senderName")), 40)
         self.waiting[chat_id] = name
-        self.tell(type="message", chat=chat_id, id=name, name=short(line(chat.get("title")) or sender or "Beeper", 80),
-                  platform=short(line(chat.get("network")), 40), text=f"{sender}: {text}" if group and sender else text,
-                  image=self.picture(chat), canReply=not chat.get("isReadOnly"))
+        self.tell(type="message", chat=chat_id, id=name, text=self.said(chat, message), **self.about(chat, message))
+
+    def said(self, chat, message):
+        sender = short(line(message.get("senderName")), 40)
+        group = chat.get("type") == "group" and sender and not message.get("isSender")
+        return f"{sender}: {words(message)}" if group else words(message)
+
+    def about(self, chat, message):
+        sender = "" if message.get("isSender") else short(line(message.get("senderName")), 40)
+        return {"name": short(line(chat.get("title")) or sender or "Beeper", 80), "platform": short(line(chat.get("network")), 40),
+                "image": self.picture(chat), "canReply": not chat.get("isReadOnly")}
+
+    def recall(self, order):
+        """The chat of an old card, from before the bar last started."""
+        try:
+            chat = self.ask("GET", path(order["chat"]), timeout=3)
+            items = [m for m in self.ask("GET", path(order["chat"], "messages"), timeout=3).get("items") or []
+                     if not (m.get("isHidden") or m.get("isDeleted") or m.get("type") == "REACTION") and words(m)]
+            items.sort(key=lambda m: datetime.fromisoformat(m["timestamp"]))
+            self.tell(type="recalled", chat=order["chat"], id=items[-1]["id"], **self.about(chat, items[-1]),
+                      messages=[{"mine": bool(m.get("isSender")), "text": self.said(chat, m)} for m in items])
+        except Exception:
+            self.tell(type="lost", chat=order["chat"])
+            raise
 
     def looked(self, chat_id):
         """Read in Beeper or on the phone: its card can go."""
@@ -438,8 +457,8 @@ class Bridge:
     def obey(self):
         def attempt(order):
             try:
-                {"send": self.send, "saw": self.saw, "open": self.open}[order["do"]](order)
-            except (OSError, Problem, Refused, http.client.HTTPException) as error:
+                {"send": self.send, "saw": self.saw, "recall": self.recall, "open": self.open}[order["do"]](order)
+            except Exception as error:
                 print(f"beeper-omarchy-reply: {order['do']}: {type(error).__name__}", file=sys.stderr)
 
         for line in sys.stdin:

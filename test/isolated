@@ -4,7 +4,7 @@
 here=$(dirname "$(readlink -f "$0")")
 if [[ ${1:-} != "--inside" ]]; then
   # A limit of 1 keeps the kernel from reporting crashes of this copy.
-  exec prlimit --core=1:1 env -u WAYLAND_DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE timeout -k 5 "${LIMIT:-60}" \
+  exec prlimit --core=1:1 env -u WAYLAND_DISPLAY -u QT_LOGGING_RULES -u HYPRLAND_INSTANCE_SIGNATURE timeout -k 5 "${LIMIT:-60}" \
     xvfb-run -n "$((100 + $$ % 800))" -s "-screen 0 1920x1200x24" unshare -r -n --pid --fork --mount-proc "$here/isolated" --inside "$@"
 fi
 shift
