@@ -26,7 +26,12 @@ case "${1:-start}" in
   message | open) running || { echo "Not running" >&2; exit 1; }; call "$1" "${2:-}" ;;
   latest) running || { echo "Not running" >&2; exit 1; }; call latest ;;
   stop)
-    ! running || quickshell kill -p "$run"
+    if running; then
+      pid=$(quickshell list -p "$run" --json | jq -r '.[0].pid // empty')
+      quickshell kill -p "$run"
+      # A start straight after is refused while this one is still closing.
+      for _ in {1..50}; do [[ -n $pid && -d /proc/$pid ]] || break; sleep .1; done
+    fi
     rm -rf "$run"
     ;;
   *) sed -n '2,6s/^# \{0,1\}//p' "$0" >&2; exit 1 ;;

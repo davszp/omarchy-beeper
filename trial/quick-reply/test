@@ -51,5 +51,6 @@ grep -hE 'WARN|ERROR' "$XDG_RUNTIME_DIR/beeper-quick-reply/log" | grep -vE 'outs
 cp "$B/log" "$OUT/reply-shell.log"; cp "$XDG_RUNTIME_DIR/beeper-quick-reply/log" "$OUT/reply.log"; cp "$B/sway.log" "$OUT/reply-sway.log"
 for _ in 1 2 3; do key Escape; qr message maya >/dev/null; sleep .5; key super+comma; sleep .4; done
 grep -oE '(HEARD|WAITED) .*' "$XDG_RUNTIME_DIR/beeper-quick-reply/log" | tr '\n' ' '; echo
+qr stop; qr start; sleep 1; check "starts again straight after a stop" "$(state .waiting)" 0
 qr stop; check "stop leaves nothing" "$(ls -d "$XDG_RUNTIME_DIR/beeper-quick-reply" 2>/dev/null)" ""
 kill $qs $sway 2>/dev/null; exit $fail
