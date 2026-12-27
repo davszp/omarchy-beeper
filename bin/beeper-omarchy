@@ -315,15 +315,17 @@ open_beeper() {
   done
 
   if pid=$(beeper_pid); then
-    # A beeper:// link: Beeper's own hand-over delivers it.
-    (( $# == 0 )) || exec beeper --no-sandbox "$@"
+    # A beeper:// link: Beeper's own hand-over delivers it, by starting a second
+    # copy. The window need not wait for that.
+    (( $# == 0 )) || beeper --no-sandbox "$@" >/dev/null 2>&1 &
 
     address=$(window_address "$pid")
     if [[ -n $address ]]; then
       hyprctl dispatch "hl.dsp.focus({ window = \"address:$address\" })" >/dev/null
-    elif ! show_window "$pid"; then
+    elif ! show_window "$pid" && (( $# == 0 )); then
       exec beeper --no-sandbox # no tray icon: the slow way still works
     fi
+    wait
     return
   fi
 

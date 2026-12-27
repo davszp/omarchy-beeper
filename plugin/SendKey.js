@@ -4,6 +4,7 @@
 // Keys are written as Beeper writes them, such as "ctrl+enter".
 
 var ID = "io.github.davszp.beeper"
+var OPEN = "ctrl+o"   // in the reply field: go on in Beeper
 var MODIFIERS = ["ctrl", "alt", "shift", "command"]
 var ALIASES = { control: "ctrl", mod: "ctrl", option: "alt", meta: "command", "return": "enter", esc: "escape" }
 
@@ -69,6 +70,7 @@ function problem(key) {
   var parts = key.split("+"), last = parts[parts.length - 1]
   if (parts.indexOf("command") >= 0) return "Super belongs to Omarchy's shortcuts"
   if (last === "enter") return ""
+  if (key === OPEN) return label(key) + " opens the chat in Beeper"
   if (parts.indexOf("ctrl") < 0 && parts.indexOf("alt") < 0) return "Use Enter, or hold Ctrl or Alt"
   if (/^(up|down|left|right|backspace|delete|home|end)$/.test(last) || (parts.indexOf("alt") < 0 && /^[acvxyz]$/.test(last)))
     return label(key) + " already edits text"

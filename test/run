@@ -61,6 +61,10 @@ sed -i '0,/#[0-9a-fA-F]\{6\}/s||url(http://evil/)|' "$T"; hostile "url as a colo
 echo '@import url(http://evil/);' >"$T"; hostile "another file"
 beeper-omarchy sync $'x\n"; } body { background: url(http://evil/) } /*'
 check "font name stays a string" "$(grep -c '^  --omarchy-font: "[^"]*";$' "$C/BeeperTexts/custom.css")" 1
+heard() { cat "$XDG_CONFIG_HOME"/BeeperTexts/logs/browser/* | grep -c 'second instance'; }
+read -r _ name _ <"$XDG_RUNTIME_DIR/beeper-omarchy.tray"; python3 "$HERE/hide.py" "$name" >/dev/null; sleep .5
+n=$(heard); t=$(date +%s%N); beeper-omarchy open 'beeper://select-thread/signal/a%3Ab' & wait_for && echo "open with a link $(ms "$t") ms"
+for _ in $(seq 200); do (( $(heard) > n )) && break; sleep .01; done; echo "link delivered $(ms "$t") ms"; check "a link arrives" "$(( $(heard) > n ))" 1
 beeper-omarchy open --evil 2>/dev/null; check "refused: a flag as a link" "$?" 1
 beeper-omarchy sync; check "good theme accepted again" "$(grep -c -- '--color-surface:' "$C/BeeperTexts/custom.css")" 1
 check "custom.css saved" "$(head -c 21 "$XDG_CONFIG_HOME/BeeperTexts/custom.css")" "/* beeper-omarchy: ge"

@@ -64,6 +64,10 @@ for _ in 1 2 3; do t=$(date +%s%N); qr open tom >/dev/null; echo "open $(( ($(da
 grep -hE 'WARN|ERROR' "$XDG_RUNTIME_DIR/beeper-quick-reply/log" | grep -vE 'outside of the config|qt.qpa|portal|yprland' | sort | uniq -c | head
 cp "$B/log" "$OUT/reply-shell.log"; cp "$XDG_RUNTIME_DIR/beeper-quick-reply/log" "$OUT/reply.log"; cp "$B/sway.log" "$OUT/reply-sway.log"
 for _ in 1 2 3; do key Escape; qr message maya >/dev/null; sleep .5; key super+comma; sleep .4; done
+mkdir -p "$HOME/.local/bin"; printf '#!/bin/bash\necho "$*" >>"%s/opened"\n' "$B" >"$HOME/.local/bin/beeper-omarchy"; chmod +x "$HOME/.local/bin/beeper-omarchy"
+check "only chat links" "$(qr link tom javascript:x) $(qr link tom https://x.y) $(qr link tom beeper://select-thread/signal/a%3Ab)" "not a chat link not a chat link ok"
+qr open tom >/dev/null; sleep .4; xdotool type "half"; key ctrl+o; check "Ctrl + O opens that chat" "$(cat "$B/opened") / $(state .current)" "open beeper://select-thread/signal/a%3Ab / "
+qr open tom >/dev/null; sleep .4; check "and keeps the draft here" "$(state .text)" half
 key Escape; qr message maya >/dev/null; sleep .5; qr open tom >/dev/null; sleep .3
 put '{"bar":{"right":[{"id":"io.github.davszp.beeper"}]}}' "$bar"; sleep .8; check "switched off: field and cards go" "$(state .current)/$(cards)" "/0"
 check "and nothing comes or opens" "$(qr message maya) $(qr open tom) $(cards)" "off off 0"

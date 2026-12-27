@@ -3,6 +3,7 @@
 #   quick-reply            start it; messages arrive by themselves
 #   quick-reply message [maya|tom|priya]   another message now
 #   quick-reply latest     reply to the newest, also when its card has gone
+#   quick-reply link maya <chat link>      Ctrl + O on maya then opens that chat
 #   quick-reply stop
 here=$(dirname "$(readlink -f "$0")")
 shell=${OMARCHY_PATH:-/usr/share/omarchy}/shell
@@ -29,6 +30,7 @@ case "${1:-start}" in
     echo "Did not start, see $run/log" >&2; exit 1
     ;;
   message | open) running || { echo "Not running" >&2; exit 1; }; call "$1" "${2:-}" ;;
+  link) running || { echo "Not running" >&2; exit 1; }; call link "${2:-}" "${3:-}" ;;
   latest) running || { echo "Not running" >&2; exit 1; }; call latest ;;
   stop)
     if running; then
@@ -39,5 +41,5 @@ case "${1:-start}" in
     fi
     rm -rf "$run"
     ;;
-  *) sed -n '2,6s/^# \{0,1\}//p' "$0" >&2; exit 1 ;;
+  *) sed -n '2,7s/^# \{0,1\}//p' "$0" >&2; exit 1 ;;
 esac

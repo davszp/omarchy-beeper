@@ -143,6 +143,15 @@ Scope {
     current = ""
   }
 
+  // Go on in Beeper, in this chat. What you typed stays here as a draft: in a
+  // link, other programs could read it.
+  function openInBeeper() {
+    var c = chats[current]
+    if (!c) return
+    close()
+    Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/beeper-omarchy", "open"].concat(c.link ? [c.link] : []))
+  }
+
   function send() {
     var words = field.text.trim(), id = current
     if (!words || !id) return
@@ -174,6 +183,13 @@ Scope {
     function message(id: string): string { return root.incoming(id || "maya") }
     function open(id: string): string { return root.open(id) }
     function latest(): string { var id = root.newest(true) || root.newest(false); return id ? root.open(id) : "none" }
+    // The invented chats have no place in Beeper: lend one a real chat's link.
+    function link(id: string, url: string): string {
+      if (!root.chats[id]) return "no such chat"
+      if (!/^beeper:\/\/select-thread\/[^\s]+$/.test(url)) return "not a chat link"
+      root.chats[id].link = url
+      return "ok"
+    }
     function isEnabled(): bool { return root.enabled }
     function state(): string {
       return JSON.stringify({ current: root.current, focus: field.activeFocus, text: field.text, waited: root.waited, sendKeys: root.sendKeys, waiting: root.waiting, sentTo: root.sentTo,
@@ -322,6 +338,7 @@ Scope {
               var enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
               if (root.sendKeys.indexOf(SendKey.fromEvent(event)) >= 0) { if (!event.isAutoRepeat) root.send() }
               else if (enter) { remove(selectionStart, selectionEnd); insert(cursorPosition, "\n") }
+              else if (SendKey.fromEvent(event) === SendKey.OPEN) { if (!event.isAutoRepeat) root.openInBeeper() }
               else if (event.key === Qt.Key_Escape) root.close()
               else if (event.key === Qt.Key_Tab) root.next()
               else return
@@ -333,7 +350,7 @@ Scope {
             visible: win.answering
             width: parent.width
             elide: Text.ElideRight
-            text: SendKey.label(root.sendKeys[0]) + " send" + (root.waiting ? "   Tab next (" + root.waiting + ")" : "") + "   Esc close"
+            text: SendKey.label(root.sendKeys[0]).replace(/ /g, "") + " send   Ctrl+O open" + (root.waiting ? "   Tab next (" + root.waiting + ")" : "") + "   Esc close"
             textFormat: Text.PlainText
             color: content.dim
             font { family: Style.font.family; pixelSize: Style.font.caption }
