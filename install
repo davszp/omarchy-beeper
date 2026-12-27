@@ -10,10 +10,8 @@ HERE=$(dirname "$(readlink -f "$0")")
 OMARCHY=$HOME/.config/omarchy
 HYPR=$HOME/.config/hypr
 SHELL_JSON=$OMARCHY/shell.json
-OLD_SCRIPTS=$OMARCHY/bar/scripts
 PLUGIN=io.github.davszp.beeper
 BEEPER_CONFIG=$HOME/.config/BeeperTexts/config.json
-SAVED=$HOME/.local/state/beeper-omarchy/old-button
 DESKTOP=$HOME/.local/share/applications/beeper.desktop
 CURRENT=$HOME/.local/state/omarchy/current/theme
 REQUIRE='require("hypr.beeper")'
@@ -76,28 +74,14 @@ drop_require() {
   rm -f "$HYPR/beeper.lua"
 }
 
-# The old button was a generic command entry with the id "beeper". The plugin
-# takes its place in the bar, and its entry and scripts are kept for --uninstall.
-retire_old_button() {
-  local old
-  old=$(jq -c 'first(.. | objects | select(.id? == "beeper" and .type? == "command")) // empty' "$SHELL_JSON")
-  if [[ -n $old ]]; then
-    mkdir -p "$SAVED"
-    echo "$old" >"$SAVED/button.json"
-    for script in beeper beeper-menu; do
-      [[ ! -f $OLD_SCRIPTS/$script ]] || mv "$OLD_SCRIPTS/$script" "$SAVED/"
-    done
-    edit_json "$SHELL_JSON" --arg id "$PLUGIN" '(.. | objects | select(.id? == "beeper" and .type? == "command")) |= {id: $id}'
-  fi
+# Sixth on the right, where Beeper's button has always been.
+add_to_bar() {
+  edit_json "$SHELL_JSON" --arg id "$PLUGIN" \
+    'if any(.bar.layout[][]; .id? == $id) then . else .bar.layout.right |= .[:5] + [{id: $id}] + .[5:] end'
 }
 
-restore_old_button() {
-  [[ -f $SAVED/button.json ]] || return 0
-  edit_json "$SHELL_JSON" --arg id "$PLUGIN" --slurpfile old "$SAVED/button.json" '(.. | objects | select(.id? == $id)) |= $old[0]'
-  for script in beeper beeper-menu; do
-    [[ ! -f $SAVED/$script ]] || mv "$SAVED/$script" "$OLD_SCRIPTS/"
-  done
-  rm -r "$SAVED"
+remove_from_bar() {
+  edit_json "$SHELL_JSON" --arg id "$PLUGIN" 'del(.bar.layout[][] | select(.id? == $id))'
 }
 
 if [[ ${1:-} == "--uninstall" ]]; then
@@ -106,7 +90,7 @@ if [[ ${1:-} == "--uninstall" ]]; then
     target=${link#* }
     [[ -L $target ]] && rm "$target"
   done
-  restore_old_button
+  remove_from_bar
   edit_json "$BEEPER_CONFIG" 'del(.launch_app_minimized)'
   rm -f "$DESKTOP" "$CURRENT/beeper.css"
   css=$HOME/.config/BeeperTexts/custom.css
@@ -126,7 +110,7 @@ done
 # Omarchy renders the template at the next theme switch; do the current theme now.
 "$HERE/test/render" "$CURRENT" "$CURRENT/beeper.css"
 
-retire_old_button
+add_to_bar
 edit_json "$BEEPER_CONFIG" '.launch_app_minimized = true'
 
 # App launcher and beeper:// links.
