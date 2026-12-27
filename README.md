@@ -35,7 +35,7 @@ omarchy pkg aur add beeper-bin
 
 </details>
 
-Tested with Omarchy 4.6.3 and Beeper 4.3.462.
+Tested with Omarchy 4.6.3 and Beeper 4.3.462. Beeper is the only dependency; the rest (Python, jq) comes with Omarchy.
 
 ## Quick reply
 
