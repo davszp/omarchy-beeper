@@ -15,8 +15,10 @@ quick reply.
 - **Approval.** Nothing connects until you approve it in Beeper's own window.
 - **Revoking.** Turning off message notifications or uninstalling revokes access. If Beeper is closed at that moment, the
   access token is only deleted locally, and you can still revoke it in Beeper's settings.
-- **Storage.** The access token is in `~/.local/state/omarchy-beeper/access-key`, readable only by your user. It is only sent
-  to a Beeper that runs under your account, on this computer.
+- **Storage.** The access token is in `~/.local/state/omarchy-beeper/access-key`, readable only by your user.
+- **Where it goes.** Only to Beeper on this computer. Before each connection is used, the helper checks that its other end
+  belongs to your user and is held by Beeper's own program, `/opt/beeper/beepertexts`. Another user or program that waits on
+  Beeper's port is told nothing.
 - **What the helper does.** It reads new messages and the details of their chats. It only sends what you type in the reply
   field, marks messages as read when you open that field, and never logs message content.
 - **Links in messages.** Messages are shown as plain text: HTML tags and hidden links in them do nothing. Only written-out

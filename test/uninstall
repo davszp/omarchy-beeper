@@ -59,7 +59,9 @@ got=$(cat "$HOME/.config/hypr/hyprland.lua"; ls "$HOME/.config/omarchy/themed"; 
 if [[ $got == $'-- mine\n-- added later\nother.tpl\n{"zoom":1,"b":2,"later":1}\n1\n0' ]]; then echo "ok   later changes by the user stay"; else echo "FAIL later changes: $got"; fail=1; fi
 
 # Quick reply's access is given back, also when the plugin's folder is gone.
-ip link set lo up; /usr/bin/python3 -I "$here/test/fake-beeper-api.py" "$T/asked" "$T" & sleep .5
+# The helper only talks to Beeper's own program. Named otherwise, so that uninstalling does not quit it.
+mount --bind "$(readlink -f /usr/bin/python3)" /opt/beeper/beepertexts; ln -s /opt/beeper/beepertexts "$T/stand-in"
+ip link set lo up; PYTHONHOME=/usr "$T/stand-in" "$here/test/fake-beeper-api.py" "$T/asked" "$T" & sleep .5
 for how in uninstall removed; do
   home "reply-$how"; if [[ $how == removed ]]; then cp -a "$HOME" "$T/keep"; remove; before=$(snap); rm -rf "$HOME"; mv "$T/keep" "$HOME"; else before=$(snap); fi
   go --no-live-theming; mv "$HOME/.local/bin/omarchy-beeper" "$T/link"; ln -s /usr/bin/true "$HOME/.local/bin/omarchy-beeper"   # no real Beeper

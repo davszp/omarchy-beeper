@@ -38,7 +38,8 @@ field() { quickshell -p "$B/qr" >"$B/qr.log" 2>&1 & qr=$!; }
 quickshell -p "$B/shell" >"$B/log" 2>&1 & qs=$!
 [[ ${PART:-} == history ]] || field
 foot sh -c "stty -echo; cat >'$B/typed'" >/dev/null 2>&1 &
-: >"$B/asked"; serve() { /usr/bin/python3 -I "$HERE/fake-beeper-api.py" "$B/asked" "$HERE/faces" 2>"$B/api.log" & fake=$!; }
+mount --bind "$(readlink -f /usr/bin/python3)" /opt/beeper/beepertexts   # the helper only talks to Beeper; seen in here only
+: >"$B/asked"; serve() { PYTHONHOME=/usr /opt/beeper/beepertexts "$HERE/fake-beeper-api.py" "$B/asked" "$HERE/faces" 2>"$B/api.log" & fake=$!; }
 serve
 key() { xdotool key --clearmodifiers "$@"; sleep .25; }
 state() { quickshell ipc -p "$B/qr" call test state | jq -r "$1"; }
@@ -129,6 +130,7 @@ says maya "Look: https://example.org/a?b=1&c=<x>. And javascript:alert(1)" >/dev
 xdotool mousemove 910 74; sleep .2; xdotool click 1; sleep .4
 check "a web address opens where it says" "$(cat "$B/links" 2>/dev/null)/$(state .current)" "https://example.org/a?b=1&c=/"; xdotool mousemove 300 500; key super+shift+comma
 kill $fake; sleep .3; open Tom; xdotool type "hello"; key Return; sleep .4; open Tom; check "Beeper closed: kept" "$(state .text)" hello; key Escape
+timeout 5 /usr/bin/python3 -I "$HERE/impostor.py" >"$B/told"; check "another program on Beeper's port is told nothing" "$(sort -u "$B/told")" "connected, then: b''"
 serve; sleep .5; tell key "{\"key\":\"$(<"$state/access-key")\"}" >/dev/null; until_on; says maya "back again" >/dev/null; check "connects again" "$(state .last.Maya)" "back again"
 check "the key is in no command and no log" "$(grep -l SECRET /proc/[0-9]*/cmdline "$B"/*.log 2>/dev/null)" ""
 tell forget '{}' >/dev/null; for _ in {1..120}; do [[ $(state .on) == false ]] && break; sleep .1; done; sleep .3

@@ -14,6 +14,7 @@
 #   goes nowhere but to a Beeper that runs under your own account.
 
 import base64
+import glob
 import hashlib
 import html.parser
 import http.client
@@ -21,17 +22,18 @@ import json
 import os
 import re
 import secrets
-import shutil
 import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
 from datetime import datetime, timezone
 
 HOST, PORT = "127.0.0.1", 23373
+BEEPER = "/opt/beeper/beepertexts"
 NAME = "Omarchy quick reply"
 STATE = os.path.expanduser("~/.local/state/omarchy-beeper")
 KEY, CONNECTED, CLIENT, COPY = (f"{STATE}/{name}" for name in ("access-key", "connected", "client", "access-helper"))
@@ -53,13 +55,60 @@ class Problem(Exception):
 # --- Beeper ---------------------------------------------------------------
 
 
+def held_by_beeper(inode):
+    """Whether Beeper itself, not just any program of yours, has this socket."""
+    here = os.readlink("/proc/self/ns/mnt")
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            # After an update of Beeper the running one is "(deleted)". A sandbox
+            # could have its own file at this path, but not in our mount namespace.
+            if os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)") != BEEPER or os.readlink(f"/proc/{pid}/ns/mnt") != here:
+                continue
+            with os.scandir(f"/proc/{pid}/fd") as files:
+                for file in files:
+                    try:
+                        if os.readlink(file.path) == f"socket:[{inode}]":
+                            return True
+                    except OSError:
+                        pass  # closed meanwhile
+        except OSError:
+            pass  # ended, or not ours to look at
+    return False
+
+
+def other_end(sock):
+    """The user and inode of the socket that this one is connected to."""
+    def name(address):
+        return f"{struct.unpack('=I', socket.inet_aton(address[0]))[0]:08X}:{address[1]:04X}"
+
+    pair = [name(sock.getpeername()), name(sock.getsockname())]
+    with open("/proc/net/tcp") as table:
+        for row in map(str.split, table):
+            if row[1:3] == pair and row[3] == "01":
+                return int(row[7]), int(row[9])
+    return None, 0
+
+
+def is_beeper(sock):
+    """Checks this very connection. Who listens on the port says nothing about
+    it: that can change between connecting and looking."""
+    for _ in range(100):
+        user, inode = other_end(sock)
+        if inode:
+            return user == os.getuid() and held_by_beeper(inode)
+        time.sleep(0.01)  # not accepted yet
+    return False
+
+
 def dial(timeout):
     sock = socket.create_connection((HOST, PORT), timeout)
-    # Another user of this computer could be waiting here while Beeper is closed.
-    with open("/proc/net/tcp") as table:
-        rows = [line.split() for line in table][1:]
-    owners = {int(row[7]) for row in rows if row[3] == "0A" and int(row[1].split(":")[1], 16) == PORT}
-    if owners != {os.getuid()}:
+    # Another user or program could be waiting here while Beeper is closed.
+    try:
+        trusted = is_beeper(sock)
+    except BaseException:
+        sock.close()
+        raise
+    if not trusted:
         sock.close()
         raise ConnectionRefusedError("not your Beeper")
     return sock
@@ -67,6 +116,7 @@ def dial(timeout):
 
 def ask(method, path, body=None, key=None, timeout=15):
     connection = http.client.HTTPConnection(HOST, PORT, timeout=timeout)
+    connection.auto_open = 0  # only ever the connection that was checked
     connection.sock = dial(timeout)
     headers = {"Accept": "application/json"}
     if body is not None:
@@ -155,13 +205,20 @@ def read(path):
 
 
 def store(path, text):
-    with open(os.open(f"{path}.new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
-        file.write(text)
-    os.replace(f"{path}.new", path)
+    # A new file with a random name, only for you, that then takes the old one's
+    # place. Nothing that is already there is opened or keeps its permissions.
+    handle, new = tempfile.mkstemp(prefix=f"{os.path.basename(path)}.", dir=os.path.dirname(path))
+    try:
+        with open(handle, "w") as file:
+            file.write(text)
+        os.replace(new, path)
+    except BaseException:
+        os.unlink(new)
+        raise
 
 
 def forget():
-    for path in (CONNECTED, KEY):
+    for path in (CONNECTED, KEY, *glob.glob(f"{glob.escape(KEY)}.*")):
         try:
             os.unlink(path)
         except FileNotFoundError:
@@ -203,7 +260,8 @@ def connect():
     key = ask("POST", "/oauth/token", {"grant_type": "authorization_code", "code": answer["code"], "code_verifier": proof,
                                        "client_id": client})["access_token"]
     # Kept for an uninstall that runs when the plugin's folder is already gone.
-    shutil.copyfile(os.path.realpath(__file__), COPY)
+    with open(os.path.realpath(__file__)) as file:
+        store(COPY, file.read())
     store(KEY, key)
     store(CONNECTED, "yes")
 

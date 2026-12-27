@@ -65,6 +65,7 @@ mkdir -p /tmp/b/css
 bin/render-theme ~/.local/state/omarchy/current/theme /tmp/b/css/name.css
 test/reply /tmp/b         # notifications and quick reply, against a stand-in for Beeper
 PART=history test/reply /tmp/b
+test/peer                 # who the access token goes to, and how it is saved
 test/panel /tmp/b         # the settings panel
 test/plugin /tmp/b        # the unread dot
 test/welcome              # the notification that prompts you to finish setup

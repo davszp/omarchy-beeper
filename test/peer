@@ -1,0 +1,51 @@
+#!/bin/bash
+# Who the access token goes to, and how it is saved: test/peer
+[[ -n ${B:-} ]] || NO_TRAY_HOST=1 exec "$(dirname "$0")/isolated" "$(readlink -f "$0")" "$@"
+mount --bind "$(readlink -f /usr/bin/python3)" /opt/beeper/beepertexts
+mkdir -p "$HOME/.local/state/omarchy-beeper"
+/usr/bin/python3 -I - "$HERE" "$B" <<'PY'
+import os, socket, stat, subprocess, sys, time, types
+here, scratch = sys.argv[1:]
+code = open(f"{here}/../bin/omarchy-beeper-reply").read()
+assert code.endswith("\nmain()\n")
+helper = types.ModuleType("helper"); exec(code[:-len("main()\n")], helper.__dict__)
+failed = False
+def check(what, got, want):
+    global failed
+    failed |= got != want
+    print(f"ok   {what}" if got == want else f"FAIL {what}: got {got!r}, want {want!r}")
+def beeper():
+    run = subprocess.Popen(["/opt/beeper/beepertexts", f"{here}/fake-beeper-api.py", f"{scratch}/asked", f"{here}/faces"], env={"PYTHONHOME": "/usr"}, stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        time.sleep(.05)
+        if any(row.split()[1].endswith(":5B4D") and row.split()[3] == "0A" for row in open("/proc/net/tcp")): return run
+def refused():
+    try: helper.dial(2).close()
+    except ConnectionRefusedError as error: return str(error)
+
+other = socket.create_server(("127.0.0.1", helper.PORT))
+def answer():
+    global taken
+    taken = other.accept()[0]
+import threading
+threading.Thread(target=answer).start()
+check("another program on the port is refused", refused(), "not your Beeper")
+check("and was told nothing", taken.recv(100), b"")
+ours = socket.create_connection(("127.0.0.1", helper.PORT)); theirs = other.accept()[0]; other.close(); run = beeper()
+check("Beeper takes over the port after we connected: still refused", helper.is_beeper(ours), False)
+start = time.perf_counter()
+for _ in range(20): helper.dial(2).close()
+print(f"     the check takes {(time.perf_counter() - start) * 50:.1f} ms")
+check("Beeper itself is fine", refused(), None)
+run.kill(); run.wait()
+
+victim = f"{scratch}/victim"; open(victim, "w").write("mine")
+os.symlink(victim, f"{helper.KEY}.new"); os.umask(0)
+open(helper.KEY, "w").close(); os.chmod(helper.KEY, 0o666)
+helper.store(helper.KEY, "SECRET")
+check("a planted link is not followed", open(victim).read(), "mine")
+check("the saved token is only yours", (helper.read(helper.KEY), oct(stat.S_IMODE(os.stat(helper.KEY).st_mode))), ("SECRET", "0o600"))
+helper.forget()
+check("nothing is left of it", os.listdir(helper.STATE), [])
+sys.exit(failed)
+PY
