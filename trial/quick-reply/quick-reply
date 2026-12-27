@@ -15,6 +15,7 @@ case "${1:-start}" in
   start)
     running && { call restart; echo "Already running: starting over."; exit; }
     rm -rf "$run"; mkdir -m 700 "$run" || exit 1
+    mkfifo -m 600 "$run/open"
     # Quickshell finds Omarchy's kit only next to the config.
     cp -r "$shell/Commons" "$shell/Ui" "$run/"
     cp -r "$here"/*.qml "$here/faces" "$run/"

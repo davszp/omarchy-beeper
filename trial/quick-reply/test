@@ -29,7 +29,11 @@ qr start; sleep 1; xdotool mousemove 300 500 click 1; sleep .3
 check "nothing by itself" "$(state .current)/$(cards)" "/0"
 qr message maya >/dev/null; sleep .8; check "a message shows a card" "$(cards)" 1; grim "$OUT/reply-1-card.png"
 xdotool type "work "; sleep .3; check "a card does not take the keyboard" "$(state .text)" ""
-key super+comma; sleep .4; check "Super + , opens the field" "$(state '.current + " " + (.focus|tostring)')" "maya true"; check "and closes the card" "$(cards)" 0
+key super+comma; sleep .4; grim "$OUT/reply-1b-open.png"
+echo "from card to field: $(state .waited) ms"
+top() { magick "$OUT/reply-$1.png" -gravity NorthEast -crop 386x82+0+0 +repage "$OUT/top-$1.png"; }
+top 1-card; top 1b-open; check "the message stays where it was" "$(( $(magick compare -metric AE -fuzz 6% "$OUT/top-1-card.png" "$OUT/top-1b-open.png" null: 2>&1 | awk '{print int($1)}') < 40 ))" 1
+ check "Super + , opens the field" "$(state '.current + " " + (.focus|tostring)')" "maya true"; check "and closes the card" "$(cards)" 0
 xdotool type "Already by the door"; sleep .3
 qr message tom >/dev/null; sleep .8; check "another message leaves it alone" "$(state '.text + "/" + (.waiting|tostring)')" "Already by the door/1"; grim "$OUT/reply-2-field.png"
 qr message maya >/dev/null; sleep .4; check "a message in this chat adds no card" "$(cards)" 1
@@ -42,8 +46,10 @@ xdotool type "ay"; key shift+Return; xdotool type "x"; sleep .2; check "Shift + 
 qr message priya >/dev/null; sleep .6; key Tab; check "Tab goes to the next" "$(state '.current + "/" + .text')/$(cards)" "priya//0"
 key Return; check "nothing empty is sent" "$(state '.last[2]')" "priya:Did you see the photos from Sunday?"; key Escape
 sleep 4.5; check "an answer arrives by itself" "$(cards)" 1
-for i in 1 2 3 4 5; do t=$(date +%s%N); qr open tom >/dev/null; echo "open $(( ($(date +%s%N) - t) / 1000000 )) ms"; done
+for _ in 1 2 3; do t=$(date +%s%N); qr open tom >/dev/null; echo "open $(( ($(date +%s%N) - t) / 1000000 )) ms"; done
 grep -hE 'WARN|ERROR' "$XDG_RUNTIME_DIR/beeper-quick-reply/log" | grep -vE 'outside of the config|qt.qpa|portal|yprland' | sort | uniq -c | head
 cp "$B/log" "$OUT/reply-shell.log"; cp "$XDG_RUNTIME_DIR/beeper-quick-reply/log" "$OUT/reply.log"; cp "$B/sway.log" "$OUT/reply-sway.log"
+for _ in 1 2 3; do key Escape; qr message maya >/dev/null; sleep .5; key super+comma; sleep .4; done
+grep -oE '(HEARD|WAITED) .*' "$XDG_RUNTIME_DIR/beeper-quick-reply/log" | tr '\n' ' '; echo
 qr stop; check "stop leaves nothing" "$(ls -d "$XDG_RUNTIME_DIR/beeper-quick-reply" 2>/dev/null)" ""
 kill $qs $sway 2>/dev/null; exit $fail
