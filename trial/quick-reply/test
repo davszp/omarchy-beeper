@@ -1,0 +1,49 @@
+#!/bin/bash
+# The trial against Omarchy's own notification code, in a sway on a virtual X
+# screen, driven by real key presses there: trial/quick-reply/test <outdir> [theme dir]
+[[ -n ${B:-} ]] || NO_TRAY_HOST=1 exec "$(dirname "$0")/../../test/isolated" "$(readlink -f "$0")" "$@"
+OUT=${1:-/tmp}; here=$(dirname "$(readlink -f "$0")"); shell=/usr/share/omarchy/shell; fail=0
+[[ -z ${2:-} ]] || cp -rL "$2/." "$XDG_STATE_HOME/omarchy/current/theme/"
+mkdir -p "$B/shell/plugins" "$B/bin"; cp -r "$shell/Commons" "$shell/Ui" "$B/shell/"; cp -r "$shell/plugins/notifications" "$B/shell/plugins/"
+echo 'import Quickshell
+import "plugins/notifications" as N
+ShellRoot { N.Service {} }' >"$B/shell/shell.qml"
+printf '#!/bin/bash\n[[ $1 != -q ]] || shift\nexec quickshell ipc -p "%s/shell" call "$@"\n' "$B" >"$B/bin/omarchy-shell"; chmod +x "$B/bin/omarchy-shell"
+export PATH=$B/bin:$PATH QUICK_REPLY_TEST=1 OMARCHY_PATH=/usr/share/omarchy XDG_CURRENT_DESKTOP=sway
+cat >"$B/sway" <<X
+output * resolution 1200x700
+default_border none
+bindsym Mod4+comma exec omarchy-shell notifications act
+X
+WLR_BACKENDS=x11 WLR_RENDERER=pixman sway -c "$B/sway" >"$B/sway.log" 2>&1 & sway=$!
+for _ in {1..50}; do [[ -S $XDG_RUNTIME_DIR/wayland-1 ]] && break; sleep .1; done
+export WAYLAND_DISPLAY=wayland-1 QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software
+quickshell -p "$B/shell" >"$B/log" 2>&1 & qs=$!
+foot sh -c "stty -echo; cat >'$B/typed'" >/dev/null 2>&1 &
+qr() { "$here/quick-reply" "$@"; }
+key() { xdotool key --clearmodifiers "$@"; sleep .25; }
+state() { quickshell ipc -p "$XDG_RUNTIME_DIR/beeper-quick-reply" call quick-reply state | jq -r "$1"; }
+check() { if [[ $2 == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; fail=1; fi; }
+cards() { omarchy-shell notifications count; }
+qr start; sleep 1; xdotool mousemove 300 500 click 1; sleep .3
+check "nothing by itself" "$(state .current)/$(cards)" "/0"
+qr message maya >/dev/null; sleep .8; check "a message shows a card" "$(cards)" 1; grim "$OUT/reply-1-card.png"
+xdotool type "work "; sleep .3; check "a card does not take the keyboard" "$(state .text)" ""
+key super+comma; sleep .4; check "Super + , opens the field" "$(state '.current + " " + (.focus|tostring)')" "maya true"; check "and closes the card" "$(cards)" 0
+xdotool type "Already by the door"; sleep .3
+qr message tom >/dev/null; sleep .8; check "another message leaves it alone" "$(state '.text + "/" + (.waiting|tostring)')" "Already by the door/1"; grim "$OUT/reply-2-field.png"
+qr message maya >/dev/null; sleep .4; check "a message in this chat adds no card" "$(cards)" 1
+key Return; check "Enter sends" "$(state '.last[0] + "/" + .current + "/" + .sentTo')" "maya:me:Already by the door//Maya"; grim "$OUT/reply-3-sent.png"
+sleep .2; xdotool type "more"; key Return; check "then you type where you were" "$(cat "$B/typed")" "work more"
+sleep 1; qr latest >/dev/null; sleep .4; check "latest takes the unread one" "$(state .current)/$(cards)" "tom/0"
+xdotool type "On my w"; key Escape; check "Esc closes" "$(state .current)" ""
+qr open tom >/dev/null; sleep .4; check "and keeps the draft" "$(state .text)" "On my w"
+xdotool type "ay"; key shift+Return; xdotool type "x"; sleep .2; check "Shift + Enter is a new line" "$(state .text)" $'On my way\nx'
+qr message priya >/dev/null; sleep .6; key Tab; check "Tab goes to the next" "$(state '.current + "/" + .text')/$(cards)" "priya//0"
+key Return; check "nothing empty is sent" "$(state '.last[2]')" "priya:Did you see the photos from Sunday?"; key Escape
+sleep 4.5; check "an answer arrives by itself" "$(cards)" 1
+for i in 1 2 3 4 5; do t=$(date +%s%N); qr open tom >/dev/null; echo "open $(( ($(date +%s%N) - t) / 1000000 )) ms"; done
+grep -hE 'WARN|ERROR' "$XDG_RUNTIME_DIR/beeper-quick-reply/log" | grep -vE 'outside of the config|qt.qpa|portal|yprland' | sort | uniq -c | head
+cp "$B/log" "$OUT/reply-shell.log"; cp "$XDG_RUNTIME_DIR/beeper-quick-reply/log" "$OUT/reply.log"; cp "$B/sway.log" "$OUT/reply-sway.log"
+qr stop; check "stop leaves nothing" "$(ls -d "$XDG_RUNTIME_DIR/beeper-quick-reply" 2>/dev/null)" ""
+kill $qs $sway 2>/dev/null; exit $fail

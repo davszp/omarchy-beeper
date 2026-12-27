@@ -1,0 +1,32 @@
+#!/bin/bash
+# Trial of the quick reply: invented chats, no connection to Beeper.
+#   quick-reply            start it; messages arrive by themselves
+#   quick-reply message [maya|tom|priya]   another message now
+#   quick-reply latest     reply to the newest, also when its card has gone
+#   quick-reply stop
+here=$(dirname "$(readlink -f "$0")")
+shell=${OMARCHY_PATH:-/usr/share/omarchy}/shell
+run=$XDG_RUNTIME_DIR/beeper-quick-reply
+
+call() { quickshell ipc -p "$run" call quick-reply "$@"; }
+running() { [[ -d $run ]] && call ping >/dev/null 2>&1; }
+
+case "${1:-start}" in
+  start)
+    running && { call restart; echo "Already running: starting over."; exit; }
+    rm -rf "$run"; mkdir -m 700 "$run" || exit 1
+    # Quickshell finds Omarchy's kit only next to the config.
+    cp -r "$shell/Commons" "$shell/Ui" "$run/"
+    cp -r "$here"/*.qml "$here/faces" "$run/"
+    setsid -f quickshell -n -p "$run" >"$run/log" 2>&1 </dev/null
+    for _ in {1..50}; do running && { echo "Started. The first message comes in 3 seconds: press Super + , to reply."; exit; }; sleep .1; done
+    echo "Did not start, see $run/log" >&2; exit 1
+    ;;
+  message | open) running || { echo "Not running" >&2; exit 1; }; call "$1" "${2:-}" ;;
+  latest) running || { echo "Not running" >&2; exit 1; }; call latest ;;
+  stop)
+    ! running || quickshell kill -p "$run"
+    rm -rf "$run"
+    ;;
+  *) sed -n '2,6s/^# \{0,1\}//p' "$0" >&2; exit 1 ;;
+esac
