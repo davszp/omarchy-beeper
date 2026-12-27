@@ -1,5 +1,7 @@
 [Unit]
 Description=Update Beeper as soon as the Omarchy theme or the terminal font size changes
+# Never give up after a burst of changes, such as switches flipped quickly.
+StartLimitIntervalSec=0
 
 # Omarchy writes the name right after it swaps the theme in. Its theme-set hook
 # runs last, over a second later, when the rest of the desktop has changed.

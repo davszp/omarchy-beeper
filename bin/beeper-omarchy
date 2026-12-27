@@ -241,7 +241,7 @@ apply_live() {
 }
 
 sync_theme() {
-  local css pid lock
+  local css newer pid lock
 
   # One at a time, reading the theme inside the lock, so the last run always
   # applies the newest theme.
@@ -249,13 +249,20 @@ sync_theme() {
   flock "$lock"
 
   css=$(build_css "${1:-}") || return 0
-  save_css "$css"
-  pid=$(beeper_pid) || return 0
-  # Twice, as anything else reading the pipe could take an answer meant for us.
-  if ! apply_live "$pid" "$css" && ! apply_live "$pid" "$css"; then
-    echo "Saved, but this Beeper cannot be themed live. Restart it once." >&2
-    return 1
-  fi
+  # Again if something changed meanwhile: systemd does not queue a second run.
+  for _ in {1..5}; do
+    save_css "$css"
+    if pid=$(beeper_pid); then
+      # Twice, as anything else reading the pipe could take an answer meant for us.
+      if ! apply_live "$pid" "$css" && ! apply_live "$pid" "$css"; then
+        echo "Saved, but this Beeper cannot be themed live. Restart it once." >&2
+        return 1
+      fi
+    fi
+    newer=$(build_css "${1:-}") || return 0
+    [[ $newer != "$css" ]] || return 0
+    css=$newer
+  done
 }
 
 # Becomes Beeper. Opening a pipe for reading and writing gives Beeper both ends

@@ -1,5 +1,7 @@
 [Unit]
 Description=Apply the current Omarchy theme and font to Beeper
+# Never give up after a burst of changes, such as switches flipped quickly.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
