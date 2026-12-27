@@ -23,6 +23,16 @@ Nothing stays running apart from Beeper. Live theming needs a Beeper that was st
 
 `pkill -x beepertexts` crashes Beeper; `beeper-omarchy quit` stops only the main process, which exits cleanly.
 
+## Security
+
+- **Themes are not trusted.** CSS can send what is on screen to a server, and a downloaded theme can ship its own
+  `beeper.css`. Only this project's template with plain colors filled in is accepted; anything else is refused.
+- **The debugging pipe** gives full control of Beeper to any program running as you that is not sandboxed. No other user
+  and nothing on the network can reach it. Such a program can already read Beeper's files, but the pipe makes a running
+  Beeper easier to control, for instance to send messages.
+- **`--no-sandbox`** comes from the `beeper-bin` package's own launcher entry and is kept as it is.
+- Links are passed on to Beeper, flags are not. Nothing here runs as root, opens a port or downloads anything.
+
 ## Use
 
     ./install                 # --uninstall undoes it

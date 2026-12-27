@@ -50,6 +50,16 @@ part ',"followTheme":false' "font size "
 part ',"followFont":false' "theme size "
 part ',"followTheme":false,"followFont":false,"followTerminalFontSize":false' ""
 part "" "theme font size "
+# Nothing but our template with plain colors may come from a theme.
+T=$XDG_STATE_HOME/omarchy/current/theme/beeper.css; cp "$T" "$B/good.css"
+hostile() { beeper-omarchy sync 2>/dev/null; check "refused: $1" "$(grep -c 'evil' "$C/BeeperTexts/custom.css")" 0; cp "$B/good.css" "$T"; }
+echo 'body { background: url(http://evil/) }' >>"$T"; hostile "added rule"
+sed -i '0,/#[0-9a-fA-F]\{6\}/s||url(http://evil/)|' "$T"; hostile "url as a color"
+echo '@import url(http://evil/);' >"$T"; hostile "another file"
+beeper-omarchy sync $'x\n"; } body { background: url(http://evil/) } /*'
+check "font name stays a string" "$(grep -c '^  --omarchy-font: "[^"]*";$' "$C/BeeperTexts/custom.css")" 1
+beeper-omarchy open --evil 2>/dev/null; check "refused: a flag as a link" "$?" 1
+beeper-omarchy sync; check "good theme accepted again" "$(grep -c -- '--color-surface:' "$C/BeeperTexts/custom.css")" 1
 check "custom.css saved" "$(head -c 21 "$XDG_CONFIG_HOME/BeeperTexts/custom.css")" "/* beeper-omarchy: ge"
 check "no debugging port" "$(ss -Hltn | grep -vc 23373)" 0
 check "one Beeper" "$(pgrep -xc beepertexts | awk '{print ($1>0)}')" 1

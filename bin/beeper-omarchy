@@ -19,6 +19,7 @@ RUNTIME=${XDG_RUNTIME_DIR:-/run/user/$UID}
 THEME_CSS=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/theme/beeper.css
 CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
 CUSTOM_CSS=$CONFIG/BeeperTexts/custom.css
+TEMPLATE=$(dirname "$(dirname "$(readlink -f "$0")")")/themed/beeper.css.tpl
 TRAY_CACHE=$RUNTIME/beeper-omarchy.tray
 MARK="/* beeper-omarchy: generated, edits are overwritten */"
 
@@ -125,6 +126,29 @@ terminal_font_size() {
   echo "$size"
 }
 
+# Downloaded themes are not trusted, and one can ship its own beeper.css or odd
+# color values. CSS can send what is on screen to a server, so only our own
+# template, with nothing but plain colors filled in, gets into Beeper.
+theme_css_is_ours() {
+  awk '
+    function literal(text) { gsub(/[][\\.^$*+?(){}|\/]/, "\\\\&", text); return text }
+    FNR == NR {
+      pattern = ""; line = $0
+      while (match(line, /\{\{[^}]*\}\}/)) {
+        token = substr(line, RSTART, RLENGTH)
+        value = token ~ /_rgb / ? "[0-9]+,[0-9]+,[0-9]+" : token ~ / mode / ? "(dark|light)" : "#[0-9A-Fa-f]+"
+        pattern = pattern literal(substr(line, 1, RSTART - 1)) value
+        line = substr(line, RSTART + RLENGTH)
+      }
+      want[++lines] = "^" pattern literal(line) "$"
+      next
+    }
+    FNR > lines || $0 !~ want[FNR] { bad = 1; exit }
+    { seen = FNR }
+    END { exit bad || !lines || seen != lines }
+  ' "$TEMPLATE" "$THEME_CSS"
+}
+
 # What the settings ask for: the Omarchy font, the terminal's font size, and the
 # template Omarchy rendered, with its corners.
 build_css() {
@@ -133,10 +157,9 @@ build_css() {
   if setting_on followTheme; then
     theme=on
     [[ -f $THEME_CSS ]] || return 1
-    # A theme without one of the colors leaves its placeholder unresolved. Keep
-    # the previous colors rather than apply half a theme.
-    if grep -qF '{{' "$THEME_CSS"; then
-      echo "Skipping Beeper theme: the generated theme has unresolved colors." >&2
+    # Keep the previous colors rather than apply half a theme, or a foreign one.
+    if ! theme_css_is_ours; then
+      echo "Skipping Beeper theme: beeper.css is not our template filled with plain colors." >&2
       return 1
     fi
   fi
@@ -147,7 +170,7 @@ build_css() {
       font=$(fc-match monospace -f '%{family}\n' | head -n1)
       font=${font%%,*}
     fi
-    font=${font//[\"\\<>\{\}\;]/}
+    font=${font//[[:cntrl:]\"\\<>\{\}\;]/}
     cat <<CSS
 :root, body {
   --omarchy-font: "${font:-monospace}";
@@ -285,7 +308,12 @@ start_beeper() {
 }
 
 open_beeper() {
-  local pid address
+  local pid address arg
+
+  # Links come from other programs. None of them may pass Beeper a flag.
+  for arg in "$@"; do
+    [[ $arg != -* ]] || { echo "Not a link: $arg" >&2; return 1; }
+  done
 
   if pid=$(beeper_pid); then
     # A beeper:// link: Beeper's own hand-over delivers it.
