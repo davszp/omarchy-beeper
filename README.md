@@ -28,7 +28,12 @@ Everything is a switch: right-click the icon to turn off the theme colors, font,
 message notifications, each on its own. With all theming off, Beeper looks the way it does without this plugin.
 
 **A message you missed:** Super + Shift + Alt + comma brings back Omarchy's last notifications, Super + Ctrl + comma gives
-them the keyboard. Pick one with Up and Down, and Enter opens its reply field. Switch off **Keep in notification history** if you do not want messages kept there.
+them the keyboard. Pick one with Up and Down, and Enter opens its reply field. Switch off **Keep in notification history**
+if you do not want messages kept there.
+
+To do both with one press, for the notifications of every app, add this to `~/.config/hypr/bindings.lua`:
+
+    o.rebind("SUPER + SHIFT + ALT + comma", "Choose from old notifications", "omarchy-shell notifications showHistory && omarchy-shell notifications keyboard")
 
 ## Uninstall
 
