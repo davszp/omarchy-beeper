@@ -15,6 +15,8 @@ ShellRoot { N.Service {} }' >"$B/shell/shell.qml"
 printf '#!/bin/bash\n[[ $1 != -q ]] || shift\nexec quickshell ipc -p "%s/shell" call "$@"\n' "$B" >"$B/bin/omarchy-shell"
 printf '#!/bin/bash\necho "$*" >>"%s/opened"\n' "$B" >"$HOME/.local/bin/omarchy-beeper"; chmod +x "$B/bin/omarchy-shell" "$HOME/.local/bin/omarchy-beeper"
 printf '#!/bin/bash\necho "$*" >>"%s/links"\n' "$B" >"$B/bin/xdg-open"; chmod +x "$B/bin/xdg-open"
+# Hyprland's answer, from the X screen that sway fills.
+printf '#!/bin/bash\n[[ $1 == cursorpos ]] && xdotool getmouselocation --shell | sed -n "s/^X=//p; s/^Y=//p" | paste -sd, | sed "s/,/, /"\n' >"$B/bin/hyprctl"; chmod +x "$B/bin/hyprctl"
 export PATH=$B/bin:$PATH OMARCHY_PATH=/usr/share/omarchy XDG_CURRENT_DESKTOP=sway
 cat >"$B/sway" <<X
 output * resolution 1200x700
@@ -115,7 +117,8 @@ kill $window; sleep .5; says priya "and this here" >/dev/null; check "then cards
 open Maya; xdotool mousemove 1000 60; sleep .3; xdotool type "in"; xdotool mousemove 300 500; sleep .4; : >"$B/typed"; xdotool type "out"; key Return
 check "the mouse leaves: typing goes to the window" "$(state .text)/$(tr -d "\0" <"$B/typed")" "in/out"; last=$(says maya "meanwhile"); check "what comes then is not seen yet" "$(asked "^read !maya:x $last$")" 0
 xdotool mousemove 1000 60; sleep .4; xdotool type " again"; check "back in: it goes on, and is seen" "$(state .text) $(asked "^read !maya:x $last$")" "in again 1"; key ctrl+a; key BackSpace; key Escape
-xdotool mousemove 300 500; open Maya; xdotool mousemove 320 480; xdotool type "kept"; sleep .2; check "a mouse that was never in it changes nothing" "$(state .text)" kept; key ctrl+a; key BackSpace; key Escape
+xdotool mousemove 300 500; open Maya; xdotool mousemove 320 480; xdotool type "kept"; sleep .2; check "a bump of the mouse changes nothing" "$(state .text)" kept
+xdotool mousemove 500 600; sleep .5; : >"$B/typed"; xdotool type "out"; key Return; check "moved clearly away, without having been in it: typing goes to the window" "$(state .text)/$(tr -d "\0" <"$B/typed")" "kept/out"; xdotool mousemove 1000 60; sleep .4; key ctrl+a; key BackSpace; key Escape
 
 tell set '{"fail":"refuse"}' >/dev/null; open Tom; xdotool type "keep me"; key Return; sleep .4; grim "$OUT/reply-4-failed.png"
 check "not sent: nothing says it was" "$(state .notice)/$(state .last.Tom)" "/me:three"; open Tom; check "and your words are back" "$(state .text)" "keep me"

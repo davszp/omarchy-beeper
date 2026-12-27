@@ -80,7 +80,7 @@ Beeper is started without the remote control and picks up the theme when it star
   In the field, Ctrl + O goes on in Beeper with what you typed, Tab and Shift + Tab go
   round the unread chats and Esc keeps a draft.
   The card shows the newest messages and how many there are; the field shows all since your last reply, up to 12 rows.
-  Web addresses in it can be clicked. When the mouse leaves the field, the keyboard goes back to your windows; move back
+  Web addresses in it can be clicked. When you move the mouse away from the field, the keyboard goes back to your windows; move back
   onto it to go on.
   Opening the field marks what it shows as seen, as opening the chat in Beeper does.
   Switch off notifications in Beeper's own settings, or you get everything twice.

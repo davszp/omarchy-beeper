@@ -24,12 +24,32 @@ Scope {
   property int revision: 0
   readonly property string textFamily: Style.font.family   // the Omarchy font; the cards have a fixed one
   property string current: ""   // the chat being answered
-  // Whether the field has the keyboard. It lets go when the mouse leaves it, as
-  // windows do, but not for a mouse that was never in it.
+  // Whether the field has the keyboard. It lets go when the mouse leaves it, or
+  // moves clearly away without having been in it. A bump does not count: the
+  // rest of a reply would end up in another window.
   property bool held: true
-  function hovered(inside) {
-    held = inside
-    if (!inside || !chat) return
+  property bool inside: false
+  property var mouseWas: null
+  onHeldChanged: mouseWas = null
+  function moved(x, y) {
+    if (!mouseWas) mouseWas = [x, y]
+    else if (!inside && Math.hypot(x - mouseWas[0], y - mouseWas[1]) > 60) held = false
+  }
+  // Windows only hear of the mouse above themselves, so Hyprland is asked.
+  Process {
+    running: root.chat !== null && root.held && !root.inside
+    command: ["sh", "-c", "while hyprctl cursorpos; do sleep 0.1; done"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        var at = /^(-?\d+), (-?\d+)/.exec(line)
+        if (at && root.chat && root.held) root.moved(Number(at[1]), Number(at[2]))
+      }
+    }
+  }
+  function hovered(now) {
+    inside = now
+    held = now
+    if (!now || !chat) return
     field.forceActiveFocus()
     saw(chat)
   }
@@ -294,8 +314,10 @@ Scope {
     notice = ""
     if (!current) round = [id]
     else if (round.indexOf(id) < 0) round = round.concat([id])
+    if (!current) inside = false
     current = id
     held = true
+    mouseWas = null
     revision++
     saw(c)
     field.text = c.draft
