@@ -1,11 +1,20 @@
 # beeper-omarchy
 
 Makes [Beeper](https://www.beeper.com) behave like an Omarchy app: it opens in about 10 ms, and its colours and font
-follow `omarchy theme set` and `omarchy font set` live. Beeper itself is not modified. Unofficial.
+follow `omarchy theme set` and `omarchy font set` live. New messages show as Omarchy notifications, and you can answer
+them right there. Beeper itself is not modified. Unofficial.
 
-![Beeper following Omarchy's theme, font and terminal font size](preview.gif)
+<img src="preview.gif" width="960" alt="Beeper following Omarchy's theme, font and terminal font size, then a message answered from its notification">
 
-*Assembled from captures of Beeper's window in six themes. People, chats and messages are fictional.*
+*Assembled from captures of Beeper's window in six themes, and of the notifications on a staged desktop. People, chats and
+messages are fictional.*
+
+## Quick reply
+
+<img src="quick-reply.png" width="1014" alt="A message as a notification, and the same one with the reply field open">
+
+Super and the comma key opens the reply field, Enter sends. It is off until you switch on **Message notifications** and
+allow it in Beeper; see [What quick reply can do](#what-quick-reply-can-do).
 
 ## Install
 
