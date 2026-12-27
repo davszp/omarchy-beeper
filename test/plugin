@@ -6,6 +6,11 @@ mkdir "$B/shell"; for d in Commons Ui; do cp -r "$shell/$d" "$B/shell/"; done
 cp -r "$HERE/../plugin" "$B/shell/plugin"; cp "$HERE/plugin-shell.qml" "$B/shell/shell.qml"
 QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software OMARCHY_PATH=/usr/share/omarchy quickshell -p "$B/shell" >"$B/log" 2>&1 & sleep 2.5
 python3 "$HERE/fake-beeper-tray.py" & 
-sleep .9; import -window root -crop 300x120+0+0 +repage "$OUT/plugin-0.png"; sleep 1.5; import -window root "$OUT/plugin-3.png"
-sleep 5; grep -E 'STATE|ERROR|WARN.*plugin' "$B/log" | sed 's/.*STATE/STATE/' | uniq
+shot() { import -window root "$OUT/plugin-$1.png"; }
+# Wait for each state rather than a fixed time, then look at it.
+for n in 0 3 12; do
+  for _ in $(seq 60); do grep STATE "$B/log" | tail -1 | grep -q "running=true unread=$n$" && break; sleep .1; done
+  sleep .3; shot "$n"
+done
+sleep 4; grep -E 'STATE|ERROR|WARN.*plugin' "$B/log" | sed 's/.*STATE/STATE/' | uniq
 kill %1 2>/dev/null

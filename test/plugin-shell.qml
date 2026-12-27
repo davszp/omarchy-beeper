@@ -6,7 +6,7 @@ import "plugin" as Plugin
 // Shows the widget large enough to look at, and prints its state.
 FloatingWindow {
   implicitWidth: 200; implicitHeight: 60
-  color: Color.background
+  color: "#1a1b26"
   Plugin.BarWidget {
     id: widget
     anchors.centerIn: parent
