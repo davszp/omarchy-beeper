@@ -9,7 +9,8 @@
 # sync [font]  apply the current Omarchy theme and font, live
 # status       what is running, and whether live theming is available
 #
-# Nothing here keeps running. Beeper is started with Chromium's debugging pipe
+# Nothing here keeps running. With live theming, a choice made at install,
+# Beeper is started with Chromium's debugging pipe
 # (--remote-debugging-pipe, no TCP port) on fds 3 and 4, and `sync` borrows
 # them through /proc for a moment.
 
@@ -95,6 +96,12 @@ corner_radius() {
 # Whether one of the bar widget's settings is on. All are, unless switched off.
 setting_on() {
   ! jq -e --arg key "$1" 'any(.. | objects | select(.id? == "io.github.davszp.beeper"); .[$key] == false)' "$CONFIG/omarchy/shell.json" >/dev/null 2>&1
+}
+
+# Whether the user chose live theming at install. It needs the debugging pipe,
+# so without a clear yes it is off.
+live_theming() {
+  jq -e 'any(.. | objects | select(.id? == "io.github.davszp.beeper"); .liveTheming == true)' "$CONFIG/omarchy/shell.json" >/dev/null 2>&1
 }
 
 # The font size, in points, of the terminal set as Omarchy's default. Each falls
@@ -275,7 +282,7 @@ sync_theme() {
   # Again if something changed meanwhile: systemd does not queue a second run.
   for _ in {1..5}; do
     save_css "$css"
-    if pid=$(beeper_pid); then
+    if live_theming && pid=$(beeper_pid); then
       # Twice, as anything else reading the pipe could take an answer meant for us.
       if ! apply_live "$pid" "$css" && ! apply_live "$pid" "$css"; then
         echo "Saved, but this Beeper cannot be themed live. Restart it once." >&2
@@ -294,6 +301,8 @@ exec_beeper() {
   local css
 
   css=$(build_css) && save_css "$css"
+  # shellcheck disable=SC2086 # flags are a list
+  live_theming || exec beeper --no-sandbox ${BEEPER_FLAGS:-} "$@"
   exec 3<> <(:) 4<> <(:)
   # shellcheck disable=SC2086 # flags are a list
   exec beeper --no-sandbox --remote-debugging-pipe ${BEEPER_FLAGS:-} "$@"
@@ -354,7 +363,13 @@ show_status() {
     return 1
   fi
   echo "Beeper is running (pid $pid)"
-  if pipe_open "$pid" && pipe_call Browser.getVersion; then echo "Live theming: on"; else echo "Live theming: off"; fi
+  if live_theming; then
+    if pipe_open "$pid" && pipe_call Browser.getVersion; then echo "Live theming: on"; else echo "Live theming: on once Beeper is restarted"; fi
+  elif pipe_open "$pid"; then
+    echo "Live theming: off once Beeper is restarted"
+  else
+    echo "Live theming: off, changes show when Beeper starts"
+  fi
   if tray_item "$pid" >/dev/null; then echo "Fast opening: on"; else echo "Fast opening: off (no tray icon)"; fi
 }
 

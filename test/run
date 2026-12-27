@@ -10,6 +10,7 @@ check() { if [[ $2 == "$3" ]]; then echo "ok   $1 ($2)"; else echo "FAIL $1: got
 CSS=$OUT/css
 echo '{"launch_app_minimized": true}' >"$XDG_CONFIG_HOME/BeeperTexts/config.json"
 theme old-bone
+mkdir -p "$XDG_CONFIG_HOME/omarchy"; echo '{"bar":{"layout":{"right":[{"id":"io.github.davszp.beeper","liveTheming":true}]}}}' >"$XDG_CONFIG_HOME/omarchy/shell.json"
 beeper-omarchy start; sleep 6
 check "starts hidden" "$(visible)" ""
 beeper-omarchy status
@@ -39,9 +40,9 @@ size "foot, no config" foot.desktop 8; echo "font=JetBrainsMono Nerd Font:size=9
 size "kitty, no config" kitty.desktop 11; echo "font_size        10.0" >"$C/kitty/kitty.conf"; size kitty kitty.desktop 10
 size "alacritty, no config" Alacritty.desktop 11.25
 printf '[window]\nsize = 99\n[font]\nsize = 13 # pt\n[font.normal]\nfamily = "x"\n' >"$C/alacritty/alacritty.toml"; size alacritty Alacritty.desktop 13
-echo '{"bar":{"layout":{"right":[{"id":"io.github.davszp.beeper","followTerminalFontSize":false}]}}}' >"$C/omarchy/shell.json"; size "switched off" Alacritty.desktop none
+echo '{"bar":{"layout":{"right":[{"id":"io.github.davszp.beeper","liveTheming":true,"followTerminalFontSize":false}]}}}' >"$C/omarchy/shell.json"; size "switched off" Alacritty.desktop none
 part() { # <settings> <expected: theme font size>
-  echo "{\"bar\":{\"layout\":{\"right\":[{\"id\":\"io.github.davszp.beeper\"$1}]}}}" >"$C/omarchy/shell.json"; beeper-omarchy sync
+  echo "{\"bar\":{\"layout\":{\"right\":[{\"id\":\"io.github.davszp.beeper\",\"liveTheming\":true$1}]}}}" >"$C/omarchy/shell.json"; beeper-omarchy sync
   local f="$C/BeeperTexts/custom.css" got=""
   grep -q -- '--color-surface:' "$f" && got+="theme "; grep -q -- '--omarchy-font:' "$f" && got+="font "; grep -q custom-font-size "$f" && got+="size "
   check "settings {${1#,}}" "$got" "$2"

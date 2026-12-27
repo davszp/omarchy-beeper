@@ -15,7 +15,8 @@ follow `omarchy theme set` and `omarchy font set` live. Beeper itself is not mod
   puts it into the running app over Chromium's debugging pipe. That is not a network port. Any program running as you
   could use it, as it could already read Beeper's files.
 
-Nothing stays running apart from Beeper. Live theming needs a Beeper that was started by `beeper-omarchy`.
+Nothing stays running apart from Beeper. Live theming is a choice at install, and off unless you say yes. Without it,
+Beeper is started without the pipe and picks up the theme when it starts.
 
 - **Bar.** `plugin/` is a bar widget. A dot shows while messages are unread, read from the tooltip of Beeper's tray icon.
   Left click opens Beeper, right click opens its settings: theme colors, font, font size and the dot can each be
@@ -27,7 +28,7 @@ Nothing stays running apart from Beeper. Live theming needs a Beeper that was st
 
 - **Themes are not trusted.** CSS can send what is on screen to a server, and a downloaded theme can ship its own
   `beeper.css`. Only this project's template with plain colors filled in is accepted; anything else is refused.
-- **The debugging pipe** gives full control of Beeper to any program running as you that is not sandboxed. No other user
+- **The debugging pipe**, only there with live theming, gives full control of Beeper to any program running as you that is not sandboxed. No other user
   and nothing on the network can reach it. Such a program can already read Beeper's files, but the pipe makes a running
   Beeper easier to control, for instance to send messages.
 - **`--no-sandbox`** comes from the `beeper-bin` package's own launcher entry and is kept as it is.
@@ -35,7 +36,9 @@ Nothing stays running apart from Beeper. Live theming needs a Beeper that was st
 
 ## Use
 
-    ./install                 # --uninstall undoes it
+    ./install                 # asks about live theming; run it again to change your mind
+    ./install --live-theming  # or --no-live-theming, without asking
+    ./install --uninstall
     beeper-omarchy status
 
 ## Test
@@ -45,5 +48,6 @@ Nothing stays running apart from Beeper. Live theming needs a Beeper that was st
     test/plugin /tmp/b        # the bar widget, against a stand-in tray icon
     test/panel /tmp/b         # its settings panel, in a headless sway
     test/run /tmp/b           # throwaway Beeper on a virtual screen, themes named in test/run
+    test/live-off /tmp/b      # the same without live theming
 
 Needs `jq`, `busctl`, `hyprctl`, `uwsm-app`; the tests also need `xvfb-run`, `xdotool`, `sway`, `grim`, ImageMagick and `python-dbus`.

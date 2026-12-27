@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import "plugin" as Plugin
 
 // A bar with only this widget, on a headless compositor. It keeps settings the
@@ -10,7 +11,7 @@ PanelWindow {
   id: win
   anchors { top: true; left: true; right: true }
   implicitHeight: 32
-  color: Color.background
+  color: Commons.Color.background
 
   QtObject {
     id: api
@@ -18,9 +19,9 @@ PanelWindow {
     property string position: "top"
     property bool vertical: false
     property int barSize: 32
-    property color foreground: Color.foreground
-    property color barForeground: Color.foreground
-    property color background: Color.background
+    property color foreground: Commons.Color.foreground
+    property color barForeground: Commons.Color.foreground
+    property color background: Commons.Color.background
     property color urgent: "red"
     property string fontFamily: Style.font.family
     property bool foregroundAnimationEnabled: false

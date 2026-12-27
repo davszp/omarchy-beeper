@@ -3,6 +3,9 @@
 # Install beeper-omarchy for this user, or undo that with --uninstall. Files are
 # symlinked to this folder, and edited files are backed up as <file>.bak.<epoch>.
 # Beeper itself is neither changed nor restarted.
+#
+#   ./install [--live-theming | --no-live-theming]   asks when neither is given
+#   ./install --uninstall
 
 set -euo pipefail
 
@@ -86,6 +89,46 @@ remove_from_bar() {
   edit_json "$SHELL_JSON" --arg id "$PLUGIN" 'del(.bar.layout[][] | select(.id? == $id))'
 }
 
+# The stored choice: true, false, or nothing.
+live_choice() {
+  jq -r --arg id "$PLUGIN" '[.bar.layout[][] | objects | select(.id == $id) | .liveTheming | select(. != null) | tostring][0] // ""' "$SHELL_JSON" 2>/dev/null || true
+}
+
+ask_live_theming() {
+  local current code=0
+  current=$(live_choice)
+  if [[ ! -t 0 || ! -t 2 ]]; then
+    echo "${current:-false}"
+    return
+  fi
+  cat >&2 <<'TEXT'
+
+Live theming changes Beeper's colors and font the moment Omarchy's change.
+
+It needs a control channel into the running Beeper. Any program running as you
+could use it too, to read your chats or send messages. The network and other
+users cannot reach it.
+
+Without it, Beeper still opens fast and still gets your theme, but only when it
+starts.
+
+TEXT
+  gum confirm --default="${current:-false}" "Turn on live theming?" >&2 || code=$?
+  case $code in
+    0) echo true ;;
+    1) echo false ;;
+    *) return 1 ;; # cancelled
+  esac
+}
+
+case "${1:-}" in
+  --live-theming) LIVE=true ;;
+  --no-live-theming) LIVE=false ;;
+  --uninstall) ;;
+  "") LIVE=$(ask_live_theming) || { echo "Cancelled, nothing was changed." >&2; exit 1; } ;;
+  *) echo "Usage: ./install [--live-theming | --no-live-theming | --uninstall]" >&2; exit 1 ;;
+esac
+
 if [[ ${1:-} == "--uninstall" ]]; then
   hyprland_edit drop_require
   [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || systemctl --user disable --now beeper-omarchy.path
@@ -114,6 +157,7 @@ done
 "$HERE/test/render" "$CURRENT" "$CURRENT/beeper.css"
 
 add_to_bar
+edit_json "$SHELL_JSON" --arg id "$PLUGIN" --argjson live "$LIVE" '(.bar.layout[][] | objects | select(.id == $id)).liveTheming = $live'
 edit_json "$BEEPER_CONFIG" '.launch_app_minimized = true'
 
 # App launcher and beeper:// links.
@@ -127,4 +171,11 @@ if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   systemctl --user enable --now beeper-omarchy.path
 fi
 
-echo "Installed. Quit Beeper and open it once from the bar to turn on live theming."
+if [[ $(live_choice) != "$LIVE" ]]; then
+  echo "Installed, but the live theming choice could not be saved in $SHELL_JSON, so it stays off." >&2
+elif $LIVE; then
+  echo "Installed with live theming."
+else
+  echo "Installed without live theming: theme changes show when Beeper starts."
+fi
+echo "If Beeper is running, quit it and open it once from the bar. Run ./install again to change this."

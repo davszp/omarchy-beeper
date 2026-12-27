@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.SystemTray
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -93,7 +94,7 @@ Panel {
       height: width
       radius: width / 2
       visible: root.unread > 0 && root.isOn("showUnreadDot")
-      color: Color.accent
+      color: Commons.Color.accent
     }
   }
 
@@ -140,6 +141,17 @@ Panel {
               onHovered: function (over) { if (over) root.cursor = index }
               onClicked: root.toggleSetting(modelData.key)
             }
+          }
+
+          Text {
+            visible: root.setting("liveTheming", false) !== true
+            width: parent.width
+            text: "Look changes show when Beeper next starts"
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            color: Qt.darker(Commons.Color.foreground, 1.5)
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
           }
 
           Row {
