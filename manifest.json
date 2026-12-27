@@ -3,7 +3,7 @@
   "id": "io.github.davszp.beeper",
   "name": "Beeper",
   "version": "0.1.0",
-  "author": "david",
+  "author": "davszp",
   "license": "MIT",
   "description": "Makes Beeper feel at home: opens instantly, follows the theme and font, shows unread messages in the bar.",
   "kinds": [
