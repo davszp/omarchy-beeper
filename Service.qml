@@ -179,6 +179,8 @@ Scope {
     if (current && current !== id) chats[current].draft = field.text
     if (c.unread > 0) read(id)
     notice = ""
+    if (!current) round = [id]
+    else if (round.indexOf(id) < 0) round = round.concat([id])
     current = id
     revision++
     field.text = c.draft
@@ -194,7 +196,16 @@ Scope {
     return best
   }
 
-  function next() { var id = newest(true); if (id) open(id) }
+  // Tab and Shift + Tab go round the unread chats, newest first. Those already
+  // looked at stay in the round until the field closes, so there is a way back.
+  property var round: []
+  function step(by) {
+    var ids = round.filter(function(id) { return chats[id] })
+    var more = Object.keys(chats).filter(function(id) { return ids.indexOf(id) < 0 && chats[id].unread > 0 && chats[id].canReply })
+    round = ids.concat(more.sort(function(a, b) { return chats[b].at - chats[a].at }))
+    var to = round[(round.indexOf(current) + by + round.length) % round.length]
+    if (to !== current) open(to)
+  }
 
   function close() {
     if (current) chats[current].draft = field.text
@@ -401,7 +412,8 @@ Scope {
               else if (enter) { remove(selectionStart, selectionEnd); insert(cursorPosition, "\n") }
               else if (SendKey.fromEvent(event) === SendKey.OPEN) { if (!event.isAutoRepeat) root.openInBeeper() }
               else if (event.key === Qt.Key_Escape) root.close()
-              else if (event.key === Qt.Key_Tab) root.next()
+              else if (event.key === Qt.Key_Tab) root.step(1)
+              else if (event.key === Qt.Key_Backtab) root.step(-1)
               else return
               event.accepted = true
             }
@@ -411,7 +423,7 @@ Scope {
             visible: win.answering
             width: parent.width
             elide: Text.ElideRight
-            text: SendKey.label(root.sendKeys[0]).replace(/ /g, "") + " send   Ctrl+O open" + (root.waiting ? "   Tab next (" + root.waiting + ")" : "") + "   Esc close"
+            text: SendKey.label(root.sendKeys[0]).replace(/ /g, "") + " send   Ctrl+O open" + (root.waiting ? "   Tab next (" + root.waiting + ")" : root.round.length > 1 ? "   Tab next" : "") + "   Esc close"
             textFormat: Text.PlainText
             color: content.dim
             font { family: Style.font.family; pixelSize: Style.font.caption }

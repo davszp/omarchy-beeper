@@ -75,7 +75,8 @@ key Return; sleep .3; check "Enter sends it to Beeper, and marks it read" "$(gre
 says priya "x" >/dev/null; xdotool type "more"; key Return; check "then you type where you were" "$(cat "$B/typed")" "work more"
 open Priya; xdotool type "On my w"; key Escape; open Priya; check "Esc keeps the draft" "$(state .text)" "On my w"
 xdotool type "ay"; key shift+Return; xdotool type "x"; sleep .2; check "Shift + Enter is a new line" "$(state .text)" $'On my way\nx'
-key Tab; check "Tab goes to the next" "$(state '.current + "/" + .text')" "Tom/"; key Return; check "nothing empty is sent" "$(asked ^send)" 1; key Escape
+key Tab; check "Tab goes to the next" "$(state '.current + "/" + .text')" "Tom/"
+key shift+Tab; check "Shift + Tab goes back, to the draft" "$(state '.current + "/" + .text')" $'Priya/On my way\nx'; key shift+Tab; check "and round the other way" "$(state .current)" Tom; key Tab; key Tab; check "Tab goes round too" "$(state .current)" Tom key Return; check "nothing empty is sent" "$(asked ^send)" 1; key Escape
 
 # Only what deserves a card, and only as words.
 n=$(cards); says tom mine '{"isSender":true}' >/dev/null; says tom old '{"age":900}' >/dev/null; says tom "" >/dev/null; says tom 👍 '{"type":"REACTION"}' >/dev/null; says tom seen '{"isUnread":false}' >/dev/null; says tom fixed '{"editedTimestamp":"2026-01-01T00:00:00Z"}' >/dev/null
@@ -92,6 +93,9 @@ xdotool type "one"; key Return; xdotool type "two"; key ctrl+Return; check "Ente
 settings ',"replyLikeBeeper":false,"replySendKey":"alt+s"'; check "your own key" "$(keys)" alt+s
 open Tom; xdotool type "three"; key alt+s; check "sends too" "$(asked 'send !tom:x "three"')" 1
 put '{ broken' "$beeper"; settings; check "unreadable settings: Enter" "$(keys)" enter
+
+foot --app-id=Beeper sleep 30 >/dev/null 2>&1 & window=$!; sleep .8; n=$(cards); says priya "you see this in Beeper" >/dev/null; check "working in Beeper: no card" "$(( $(cards) - n ))/$(state .last.Priya)" "0/you see this in Beeper"
+kill $window; sleep .5; says priya "and this here" >/dev/null; check "then cards again" "$(( $(cards) - n ))" 1
 
 tell set '{"fail":"refuse"}' >/dev/null; open Tom; xdotool type "keep me"; key Return; sleep .4; grim "$OUT/reply-4-failed.png"
 check "not sent: nothing says it was" "$(state .notice)/$(state .last.Tom)" "/me:three"; open Tom; check "and your words are back" "$(state .text)" "keep me"

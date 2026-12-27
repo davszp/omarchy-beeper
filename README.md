@@ -73,7 +73,8 @@ Beeper is started without the remote control and picks up the theme when it star
 - **Message notifications and quick reply**, off until switched on. New messages show as Omarchy cards, and Super and the
   comma key opens a reply field in the card. `Service.qml` draws it; `bin/beeper-omarchy-reply` is the connection to Beeper.
   Muted, archived, low priority and snoozed chats stay quiet, and so does everything while you are in Beeper's window.
-  In the field, Ctrl + O goes on in Beeper with what you typed, Tab goes to the next chat and Esc keeps a draft.
+  In the field, Ctrl + O goes on in Beeper with what you typed, Tab and Shift + Tab go
+  round the unread chats and Esc keeps a draft.
   Switch off notifications in Beeper's own settings, or you get everything twice.
 - **Send key and settings.** A reply sends with Beeper's own key, read from `SEND_MESSAGE` in
   Beeper's `config.json`, or with one you record there. The settings are kept in the widget's entry in `~/.config/omarchy/shell.json`.
