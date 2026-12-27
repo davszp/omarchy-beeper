@@ -422,8 +422,9 @@ Scope {
           Text {
             visible: win.answering
             width: parent.width
-            elide: Text.ElideRight
-            text: SendKey.label(root.sendKeys[0]).replace(/ /g, "") + " send   Ctrl+O open" + (root.waiting ? "   Tab next (" + root.waiting + ")" : root.round.length > 1 ? "   Tab next" : "") + "   Esc close"
+            wrapMode: Text.Wrap
+            text: SendKey.label(root.sendKeys[0]).replace(/ /g, "") + " send   Ctrl+O open   Esc close"
+              + (root.waiting || root.round.length > 1 ? "\nTab/Shift+Tab next/prev" + (root.waiting ? " (" + root.waiting + " unread)" : "") : "")
             textFormat: Text.PlainText
             color: content.dim
             font { family: Style.font.family; pixelSize: Style.font.caption }
