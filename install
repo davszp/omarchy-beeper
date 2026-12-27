@@ -9,6 +9,7 @@ set -euo pipefail
 HERE=$(dirname "$(readlink -f "$0")")
 OMARCHY=$HOME/.config/omarchy
 HYPR=$HOME/.config/hypr
+UNITS=$HOME/.config/systemd/user
 SHELL_JSON=$OMARCHY/shell.json
 PLUGIN=io.github.davszp.beeper
 BEEPER_CONFIG=$HOME/.config/BeeperTexts/config.json
@@ -19,9 +20,10 @@ REQUIRE='require("hypr.beeper")'
 LINKS=(
   "bin/beeper-omarchy $HOME/.local/bin/beeper-omarchy"
   "themed/beeper.css.tpl $OMARCHY/themed/beeper.css.tpl"
-  "hooks/theme-set $OMARCHY/hooks/theme-set.d/beeper"
   "hooks/font-set $OMARCHY/hooks/font-set.d/beeper"
   "plugin $OMARCHY/plugins/$PLUGIN"
+  "systemd/beeper-omarchy.path $UNITS/beeper-omarchy.path"
+  "systemd/beeper-omarchy.service $UNITS/beeper-omarchy.service"
   "hypr/beeper.lua $HYPR/beeper.lua"
 )
 
@@ -86,6 +88,7 @@ remove_from_bar() {
 
 if [[ ${1:-} == "--uninstall" ]]; then
   hyprland_edit drop_require
+  [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || systemctl --user disable --now beeper-omarchy.path
   for link in "${LINKS[@]}"; do
     target=${link#* }
     [[ -L $target ]] && rm "$target"
@@ -120,6 +123,8 @@ sed "s|^Exec=.*|Exec=$HOME/.local/bin/beeper-omarchy open %U|" /usr/share/applic
 hyprland_edit add_require
 if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   hyprctl eval "$(grep '^o.window' "$HERE/hypr/beeper.lua")"
+  systemctl --user daemon-reload
+  systemctl --user enable --now beeper-omarchy.path
 fi
 
 echo "Installed. Quit Beeper and open it once from the bar to turn on live theming."

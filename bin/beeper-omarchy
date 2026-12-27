@@ -22,9 +22,16 @@ CUSTOM_CSS=${XDG_CONFIG_HOME:-$HOME/.config}/BeeperTexts/custom.css
 TRAY_CACHE=$RUNTIME/beeper-omarchy.tray
 MARK="/* beeper-omarchy: generated, edits are overwritten */"
 
-# The oldest is the main process; the rest are Chromium's children.
+# The oldest is the main process; the rest are Chromium's children. The tray
+# cache already knows it, which saves scanning every process on each click.
 beeper_pid() {
-  pgrep -u "$UID" -xo beepertexts
+  local pid name
+
+  if read -r pid _ 2>/dev/null <"$TRAY_CACHE" && read -r name 2>/dev/null <"/proc/$pid/comm" && [[ $name == beepertexts ]]; then
+    echo "$pid"
+  else
+    pgrep -u "$UID" -xo beepertexts
+  fi
 }
 
 in_hyprland() {
@@ -96,7 +103,10 @@ build_css() {
     return 1
   fi
 
-  [[ -n $font ]] || font=$(omarchy-font-current)
+  if [[ -z $font ]]; then
+    font=$(fc-match monospace -f '%{family}\n' | head -n1)
+    font=${font%%,*}
+  fi
   font=${font//[\"\\<>\{\}\;]/}
   radius=$(corner_radius)
 
@@ -186,7 +196,8 @@ sync_theme() {
   css=$(build_css "${1:-}") || return 0
   save_css "$css"
   pid=$(beeper_pid) || return 0
-  if ! apply_live "$pid" "$css"; then
+  # Twice, as anything else reading the pipe could take an answer meant for us.
+  if ! apply_live "$pid" "$css" && ! apply_live "$pid" "$css"; then
     echo "Saved, but this Beeper cannot be themed live. Restart it once." >&2
     return 1
   fi

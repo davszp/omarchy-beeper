@@ -1,0 +1,6 @@
+[Unit]
+Description=Apply the current Omarchy theme and font to Beeper
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/beeper-omarchy sync

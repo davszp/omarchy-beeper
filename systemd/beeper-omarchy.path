@@ -1,0 +1,10 @@
+[Unit]
+Description=Retint Beeper as soon as the Omarchy theme changes
+
+# Omarchy writes the name right after it swaps the theme in. Its theme-set hook
+# runs last, over a second later, when the rest of the desktop has changed.
+[Path]
+PathChanged=%h/.local/state/omarchy/current/theme.name
+
+[Install]
+WantedBy=default.target

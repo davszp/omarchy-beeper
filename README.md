@@ -8,7 +8,8 @@ follow `omarchy theme set` and `omarchy font set` live. Beeper itself is not mod
 - **Opening.** Closing Beeper only hides its window. `beeper-omarchy open` asks Beeper's tray icon over D-Bus to show it,
   instead of starting a second copy of the app to pass that message on.
 - **Skin.** `themed/beeper.css.tpl` maps Beeper's colour variables to the theme. Omarchy renders it on each switch.
-- **Live.** The `theme-set` and `font-set` hooks run `beeper-omarchy sync`. It saves the CSS as Beeper's `custom.css` and
+- **Live.** A systemd path unit runs `beeper-omarchy sync` the moment the theme changes, and the `font-set` hook when the
+  font does. It saves the CSS as Beeper's `custom.css` and
   puts it into the running app over Chromium's debugging pipe. That is not a network port. Any program running as you
   could use it, as it could already read Beeper's files.
 
