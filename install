@@ -107,25 +107,24 @@ LIVE THEMING
 
 Beeper only reads its colors when it starts. To change them while it runs, this
 turns on Chromium's remote control for Beeper (Beeper is built on Chromium, like
-Chrome). Our script uses it to send the new colors, font and font size.
+Chrome). Remote control means full control: reading chats, sending messages.
 
-What that means for you:
+So it is locked to one small helper that starts with Beeper:
 
-  - The remote control is not limited to colors. Whoever uses it can do anything
-    in Beeper that you can: read your chats, or send messages as you.
-  - Any program running under your account can use it, unless it is sandboxed.
-    It asks for no password, and Beeper does not show that it is being used.
-  - Websites, other computers and other users of this machine cannot use it.
-  - It is on for as long as Beeper runs, not only while the theme changes.
+  - It is a private connection between the helper and Beeper. Other programs,
+    websites, other computers and other users cannot connect to it.
+  - The helper only sends Beeper its style file (colors, font, font size). It
+    takes no other orders.
 
-A harmful program under your account can already read Beeper's files. This makes
-it easier for one to act as you in Beeper.
+What remains: a harmful program running under your account can still read
+Beeper's files, or restart Beeper with a remote control of its own. It can do
+that without this project too.
 
   Yes  Beeper changes together with your theme.
   No   The remote control stays off. Beeper still opens fast, and gets your
        theme the next time it starts.
 
-If unsure, choose No. Run ./install again to change it. More in README.md.
+Run ./install again to change it. README.md explains how it is secured.
 
 TEXT
   gum confirm --default="${current:-false}" "Turn on live theming?" >&2 || code=$?
@@ -186,6 +185,14 @@ if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   systemctl --user enable --now beeper-omarchy.path
 fi
 
+# With this at 0, any program of yours can take over any other by debugging it.
+if $LIVE && [[ $(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo 0) == 0 ]]; then
+  cat >&2 <<'TEXT'
+Warning: this system lets your programs debug each other (kernel.yama.ptrace_scope
+is 0 or missing), so one could take over Beeper and its remote control. That is
+true of every app you run. Setting it to 1 closes this; see README.md.
+TEXT
+fi
 if [[ $(live_choice) != "$LIVE" ]]; then
   echo "Installed, but the live theming choice could not be saved in $SHELL_JSON, so it stays off." >&2
 elif $LIVE; then

@@ -9,10 +9,9 @@
 # sync [font]  apply the current Omarchy theme and font, live
 # status       what is running, and whether live theming is available
 #
-# Nothing here keeps running. With live theming, a choice made at install,
-# Beeper is started with Chromium's debugging pipe
-# (--remote-debugging-pipe, no TCP port) on fds 3 and 4, and `sync` borrows
-# them through /proc for a moment.
+# With live theming, a choice made at install, Beeper is started by
+# beeper-omarchy-live, which alone can reach Chromium's remote control. `sync`
+# writes the CSS and tells it to look.
 
 set -uo pipefail
 
@@ -22,6 +21,8 @@ CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
 CUSTOM_CSS=$CONFIG/BeeperTexts/custom.css
 TEMPLATE=$(dirname "$(dirname "$(readlink -f "$0")")")/themed/beeper.css.tpl
 TRAY_CACHE=$RUNTIME/beeper-omarchy.tray
+LIVE=$RUNTIME/beeper-omarchy.live
+LIVE_HELPER=$(dirname "$(readlink -f "$0")")/beeper-omarchy-live
 MARK="/* beeper-omarchy: generated, edits are overwritten */"
 
 # The oldest is the main process; the rest are Chromium's children. The tray
@@ -98,8 +99,8 @@ setting_on() {
   ! jq -e --arg key "$1" 'any(.. | objects | select(.id? == "io.github.davszp.beeper"); .[$key] == false)' "$CONFIG/omarchy/shell.json" >/dev/null 2>&1
 }
 
-# Whether the user chose live theming at install. It needs the debugging pipe,
-# so without a clear yes it is off.
+# Whether the user chose live theming at install. It needs Chromium's
+# remote control, so without a clear yes it is off.
 live_theming() {
   jq -e 'any(.. | objects | select(.id? == "io.github.davszp.beeper"); .liveTheming == true)' "$CONFIG/omarchy/shell.json" >/dev/null 2>&1
 }
@@ -217,61 +218,33 @@ save_css() {
   mv "$tmp" "$CUSTOM_CSS"
 }
 
-# Chromium's DevTools protocol: JSON messages that end in a NUL.
-pipe_open() {
-  local fd
+# The process holding the running Beeper's remote control.
+live_helper() {
+  local helper child
 
-  for fd in 3 4; do
-    [[ $(readlink "/proc/$1/fd/$fd") == pipe:* ]] || return 1
-  done
-  grep -qa -- --remote-debugging-pipe "/proc/$1/cmdline" || return 1
-  exec {PIPE_IN}>"/proc/$1/fd/3" {PIPE_OUT}<"/proc/$1/fd/4"
-  PIPE_ID=$((RANDOM * 32768 + RANDOM))
+  read -r helper child _ 2>/dev/null <"$LIVE" || return 1
+  [[ $helper =~ ^[0-9]+$ && $child == "$(beeper_pid)" ]] || return 1
+  grep -qa beeper-omarchy-live "/proc/$helper/cmdline" 2>/dev/null || return 1
+  echo "$helper"
 }
 
-# pipe_call <method> [params] [session]: leaves the result in REPLY.
-pipe_call() {
-  local message result
+# Has the helper read custom.css again, and waits until Beeper shows it.
+apply_live() {
+  local helper want applied
 
-  (( ++PIPE_ID ))
-  message=$(jq -nc --argjson id "$PIPE_ID" --arg method "$1" --argjson params "${2:-"{}"}" --arg session "${3:-}" \
-    '{$id, $method, $params} + if $session == "" then {} else {sessionId: $session} end')
-  printf '%s\0' "$message" >&"$PIPE_IN"
-
-  # Events, and leftovers of a run that was cut short, are skipped.
-  while IFS= read -r -d '' -t 3 -u "$PIPE_OUT" message; do
-    result=$(jq -c --argjson id "$PIPE_ID" 'select(.id == $id) | .result // "failed"' <<<"$message" 2>/dev/null)
-    [[ -n $result ]] || continue
-    REPLY=$result
-    [[ $result != '"failed"' ]]
-    return
+  helper=$(live_helper) || return 1
+  want=$(sha256sum <"$CUSTOM_CSS")
+  want=${want%% *}
+  kill -USR1 "$helper" || return 1
+  for _ in {1..150}; do
+    read -r _ _ applied 2>/dev/null <"$LIVE" && [[ $applied == "$want" ]] && return
+    sleep 0.02
   done
   return 1
 }
 
-# Fills the <style id="custom-css"> that Beeper's own "Reload CSS" fills, in
-# each of Beeper's own windows and never in a web page.
-apply_live() {
-  local pid=$1 css=$2 params target session applied=1
-
-  pipe_open "$pid" || return 1
-  params=$(jq -nc --arg css "$css" '{expression: "(() => { let e = document.getElementById(\"custom-css\"); if (!e) { e = document.createElement(\"style\"); e.id = \"custom-css\"; document.head.append(e) } e.textContent = \($css | tojson) })()"}')
-
-  if pipe_call Target.getTargets; then
-    while read -r target; do
-      pipe_call Target.attachToTarget "{\"targetId\":\"$target\",\"flatten\":true}" || continue
-      session=$(jq -r .sessionId <<<"$REPLY")
-      pipe_call Runtime.evaluate "$params" "$session" && applied=0
-      pipe_call Target.detachFromTarget "{\"sessionId\":\"$session\"}"
-    done < <(jq -r '.targetInfos[] | select(.type == "page" and (.url | startswith("file:///opt/beeper/") or startswith("about:blank"))) | .targetId' <<<"$REPLY")
-  fi
-
-  exec {PIPE_IN}>&- {PIPE_OUT}<&-
-  return $applied
-}
-
 sync_theme() {
-  local css newer pid lock
+  local css newer lock
 
   # One at a time, reading the theme inside the lock, so the last run always
   # applies the newest theme.
@@ -282,12 +255,9 @@ sync_theme() {
   # Again if something changed meanwhile: systemd does not queue a second run.
   for _ in {1..5}; do
     save_css "$css"
-    if live_theming && pid=$(beeper_pid); then
-      # Twice, as anything else reading the pipe could take an answer meant for us.
-      if ! apply_live "$pid" "$css" && ! apply_live "$pid" "$css"; then
-        echo "Saved, but this Beeper cannot be themed live. Restart it once." >&2
-        return 1
-      fi
+    if live_theming && beeper_pid >/dev/null && ! apply_live; then
+      echo "Saved, but this Beeper cannot be themed live. Restart it once." >&2
+      return 1
     fi
     newer=$(build_css "${1:-}") || return 0
     [[ $newer != "$css" ]] || return 0
@@ -295,17 +265,14 @@ sync_theme() {
   done
 }
 
-# Becomes Beeper. Opening a pipe for reading and writing gives Beeper both ends
-# of it: it quits when that pipe closes, and now nothing else can close it.
+# Becomes Beeper, or the helper that starts it.
 exec_beeper() {
-  local css
+  local css run=(beeper --no-sandbox)
 
   css=$(build_css) && save_css "$css"
+  live_theming && run=("$LIVE_HELPER" "$CUSTOM_CSS" "$LIVE" "${run[@]}" --remote-debugging-pipe)
   # shellcheck disable=SC2086 # flags are a list
-  live_theming || exec beeper --no-sandbox ${BEEPER_FLAGS:-} "$@"
-  exec 3<> <(:) 4<> <(:)
-  # shellcheck disable=SC2086 # flags are a list
-  exec beeper --no-sandbox --remote-debugging-pipe ${BEEPER_FLAGS:-} "$@"
+  exec "${run[@]}" ${BEEPER_FLAGS:-} "$@"
 }
 
 start_beeper() {
@@ -364,8 +331,8 @@ show_status() {
   fi
   echo "Beeper is running (pid $pid)"
   if live_theming; then
-    if pipe_open "$pid" && pipe_call Browser.getVersion; then echo "Live theming: on"; else echo "Live theming: on once Beeper is restarted"; fi
-  elif pipe_open "$pid"; then
+    if live_helper >/dev/null; then echo "Live theming: on"; else echo "Live theming: on once Beeper is restarted"; fi
+  elif grep -qa -- --remote-debugging-pipe "/proc/$pid/cmdline"; then
     echo "Live theming: off once Beeper is restarted"
   else
     echo "Live theming: off, changes show when Beeper starts"

@@ -14,7 +14,7 @@ follow `omarchy theme set` and `omarchy font set` live. Beeper itself is not mod
   font does. It saves the CSS as Beeper's `custom.css` and
   puts it into the running app through Chromium's remote control, if you allowed that (see Security).
 
-Nothing stays running apart from Beeper. Live theming is a choice at install, and off unless you say yes. Without it,
+Live theming is a choice at install, and off unless you say yes. It keeps one small helper running with Beeper. Without it,
 Beeper is started without the remote control and picks up the theme when it starts.
 
 - **Bar.** `plugin/` is a bar widget. A dot shows while messages are unread, read from the tooltip of Beeper's tray icon.
@@ -27,7 +27,7 @@ Beeper is started without the remote control and picks up the theme when it star
 
 - **Themes are not trusted.** CSS can send what is on screen to a server, and a downloaded theme can ship its own
   `beeper.css`. Only this project's template with plain colors filled in is accepted; anything else is refused.
-- **Live theming turns on a remote control for Beeper.** Read the next section before you say yes to it.
+- **Live theming turns on a remote control for Beeper,** locked to one helper. The next section explains it.
 - **`--no-sandbox`** comes from the `beeper-bin` package's own launcher entry and is kept as it is.
 - Links are passed on to Beeper, flags are not. Nothing here runs as root, opens a port or downloads anything.
 
@@ -35,29 +35,35 @@ Beeper is started without the remote control and picks up the theme when it star
 
 **What it is.** Beeper only reads its colors when it starts, and has no way for another program to say "change them now".
 It is built on Chromium, the engine of Chrome, which has a remote control for developers. With live theming, Beeper is
-started with that remote control on (`--remote-debugging-pipe`). When your theme, font or font size changes,
-`beeper-omarchy sync` uses it to put the new CSS into Beeper's windows, and disconnects.
+started with that remote control on (`--remote-debugging-pipe`), and new CSS is sent through it.
 
-**What it allows.** It is not limited to colors. This project only sends CSS, but any program that uses the remote control
-can do whatever you can do in Beeper: read the chats, send messages as you, change settings. It asks for no password,
-Beeper does not show that it is in use, and it is on for as long as Beeper runs.
+**Why it needs care.** The remote control is not limited to colors. Whoever holds it can do whatever you can do in Beeper:
+read the chats, send messages as you, change settings. It has no password, and Beeper does not show that it is in use. So
+what matters is who can reach it.
 
-**Who can use it.**
+**How it is secured.** Only one small program can reach it, `bin/beeper-omarchy-live`. It starts Beeper, holds the
+connection, and ends when Beeper does.
 
 | | |
 |---|---|
-| Programs running under your account | **Yes**: apps, scripts, packages you installed, coding agents |
-| Sandboxed apps that cannot see your other programs, such as most Flatpaks | No |
-| Websites you visit | No |
-| Other computers, on your network or the internet | No, it is not a network port |
-| Other users of the same machine | No, except root |
+| Private sockets | The connection is a pair of unnamed sockets, not a network port or a file. Linux lets your programs open each other's *pipes* through `/proc`, but refuses that for sockets. |
+| One holder | Only the helper has the controlling end. Beeper gets no copy, so programs it starts cannot inherit one. |
+| Protected memory | The helper marks itself as not debuggable, so your other programs cannot read its memory or take the connection out of it. |
+| No orders | The helper takes no commands. Others can only tell it "read the style file again". It sends that file as the text of a style element, never as code. |
+| Checked styles | A theme cannot put its own CSS in that file, see above. |
 
-**How much risk it adds.** A harmful program under your account is already a serious problem: it can read Beeper's files,
-and Beeper's local database is not encrypted. The remote control gives it an easy way to also act as you in the running
-app. If you often run software you do not fully trust under your account, choose No.
+**What it cannot stop.** A harmful program running under your account can still read Beeper's files (its local database is
+not encrypted), change its style file or these scripts, or restart Beeper with a remote control of its own. It could do the
+same without this project, to Beeper or any other app. Do not run software you do not trust under your account.
 
-**Without it.** The remote control is never turned on. Beeper still opens fast, and the bar icon and unread dot work the
-same. A new theme, font or font size shows the next time Beeper starts.
+**What it relies on.** The Linux setting `kernel.yama.ptrace_scope` has to be 1 or higher, as it is on Arch and Omarchy. At
+0, your programs may debug each other, and one could take over Beeper itself. The installer warns about it. Check it with
+`sysctl kernel.yama.ptrace_scope`; to set it, put `kernel.yama.ptrace_scope = 1` in `/etc/sysctl.d/10-ptrace.conf`.
+
+**The price.** One small Python process runs as long as Beeper does. If it is killed, Beeper quits as well.
+
+**Without it.** The remote control is never turned on and the helper does not run. Beeper still opens fast, and the bar icon
+and unread dot work the same. A new theme, font or font size shows the next time Beeper starts.
 
 **Check or change it.** `beeper-omarchy status` says whether it is on. Run `./install` again to change your answer, then
 quit Beeper and open it again: a running Beeper keeps the remote control until it quits.
@@ -78,4 +84,4 @@ quit Beeper and open it again: a running Beeper keeps the remote control until i
     test/run /tmp/b           # throwaway Beeper on a virtual screen, themes named in test/run
     test/live-off /tmp/b      # the same without live theming
 
-Needs `jq`, `busctl`, `hyprctl`, `uwsm-app`; the tests also need `xvfb-run`, `xdotool`, `sway`, `grim`, ImageMagick and `python-dbus`.
+Needs `jq`, `python`, `busctl`, `hyprctl`, `uwsm-app`; the tests also need `xvfb-run`, `xdotool`, `sway`, `grim`, ImageMagick and `python-dbus`.

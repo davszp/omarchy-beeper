@@ -25,6 +25,8 @@ done
 for name in old-bone tokyo-night catppuccin-latte white retro-82 gruvbox; do
   theme "$name"; t=$(date +%s%N); beeper-omarchy sync && echo "sync $name $(ms "$t") ms" || fail=1
   sleep .3; import -window root -crop 330x620+560+300 +repage "$OUT/shot-$name.png"
+  want=$(sed -n 's/^  --color-surface: \(#[0-9a-f]*\).*/\1/p' "$CSS/$name.css")
+  check "$name on screen" "$(magick "$OUT/shot-$name.png" -format %c histogram:info: | grep -ci "$want")" 1
 done
 beeper-omarchy sync "Liberation Mono"; sleep .3; import -window root -crop 330x620+560+300 +repage "$OUT/shot-font.png"
 C=$XDG_CONFIG_HOME; mkdir -p "$C"/{alacritty,foot,ghostty,kitty,omarchy}
@@ -64,4 +66,20 @@ beeper-omarchy sync; check "good theme accepted again" "$(grep -c -- '--color-su
 check "custom.css saved" "$(head -c 21 "$XDG_CONFIG_HOME/BeeperTexts/custom.css")" "/* beeper-omarchy: ge"
 check "no debugging port" "$(ss -Hltn | grep -vc 23373)" 0
 check "one Beeper" "$(pgrep -xc beepertexts | awk '{print ($1>0)}')" 1
+main=$(pgrep -xo beepertexts); read -r helper _ <"$XDG_RUNTIME_DIR/beeper-omarchy.live"
+for p in $main $helper; do for fd in "/proc/$p/fd/"*; do
+  [[ $(readlink "$fd") == pipe:* && ${fd##*/} == [34] ]] && { echo "FAIL a pipe others could open: $fd"; fail=1; }
+done; done
+check "remote control is on sockets" "$(readlink "/proc/$main/fd/3" "/proc/$main/fd/4" | grep -c '^socket:')" 2
+check "it cannot be opened from outside" "$(python3 -Ic 'import os,sys
+n=0
+for f in "34":
+    try: os.open(f"/proc/{sys.argv[1]}/fd/{f}",os.O_RDWR); n+=1
+    except OSError: pass
+print(n)' "$main")" 0
+kill -USR1 "$helper"; kill -USR1 "$helper"; kill -USR1 "$helper"; mv "$C/BeeperTexts/custom.css" "$B/css"; kill -USR1 "$helper"; sleep .5
+check "helper survives a missing file" "$(kill -0 "$helper" && kill -0 "$main" && echo yes)" yes
+mv "$B/css" "$C/BeeperTexts/custom.css"; beeper-omarchy sync; check "and carries on" $? 0
+beeper-omarchy status; beeper-omarchy quit; sleep 1.5
+check "helper ends with Beeper" "$(kill -0 "$helper" 2>/dev/null || echo gone; ls "$XDG_RUNTIME_DIR/beeper-omarchy.live" 2>/dev/null)" gone
 exit $fail
