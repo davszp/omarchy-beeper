@@ -112,6 +112,11 @@ for m in 7 8 9 10 11 12 13 14; do says maya "$m" >/dev/null; done; grim "$OUT/re
 foot --app-id=Beeper sleep 30 >/dev/null 2>&1 & window=$!; sleep .8; n=$(cards); says priya "you see this in Beeper" >/dev/null; check "working in Beeper: no card" "$(( $(cards) - n ))/$(state .last.Priya)" "0/you see this in Beeper"
 kill $window; sleep .5; says priya "and this here" >/dev/null; check "then cards again" "$(( $(cards) - n ))" 1
 
+open Maya; xdotool mousemove 1000 60; sleep .3; xdotool type "in"; xdotool mousemove 300 500; sleep .4; : >"$B/typed"; xdotool type "out"; key Return
+check "the mouse leaves: typing goes to the window" "$(state .text)/$(tr -d "\0" <"$B/typed")" "in/out"; last=$(says maya "meanwhile"); check "what comes then is not seen yet" "$(asked "^read !maya:x $last$")" 0
+xdotool mousemove 1000 60; sleep .4; xdotool type " again"; check "back in: it goes on, and is seen" "$(state .text) $(asked "^read !maya:x $last$")" "in again 1"; key ctrl+a; key BackSpace; key Escape
+xdotool mousemove 300 500; open Maya; xdotool mousemove 320 480; xdotool type "kept"; sleep .2; check "a mouse that was never in it changes nothing" "$(state .text)" kept; key ctrl+a; key BackSpace; key Escape
+
 tell set '{"fail":"refuse"}' >/dev/null; open Tom; xdotool type "keep me"; key Return; sleep .4; grim "$OUT/reply-4-failed.png"
 check "not sent: nothing says it was" "$(state .notice)/$(state .last.Tom)" "/me:three"; open Tom; check "and your words are back" "$(state .text)" "keep me"
 key Escape; tell set '{"fail":""}' >/dev/null

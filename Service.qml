@@ -24,6 +24,15 @@ Scope {
   property int revision: 0
   readonly property string textFamily: Style.font.family   // the Omarchy font; the cards have a fixed one
   property string current: ""   // the chat being answered
+  // Whether the field has the keyboard. It lets go when the mouse leaves it, as
+  // windows do, but not for a mouse that was never in it.
+  property bool held: true
+  function hovered(inside) {
+    held = inside
+    if (!inside || !chat) return
+    field.forceActiveFocus()
+    saw(chat)
+  }
   property string notice: ""    // shown for a moment after sending
   property string noticeFor: "" // whose
   property string monitor: ""   // where it opened
@@ -177,7 +186,7 @@ Scope {
     if (!enabled) return
     var id = meet(event), c = chats[id]
     c.messages = c.messages.concat([{ mine: false, text: event.text }]).slice(-50)
-    if (id === current) saw(c)
+    if (id === current && held) saw(c)
     // Whoever is in Beeper sees it there.
     if (id !== current && !inBeeper) { c.unread++; showCard(id) }
     revision++
@@ -270,6 +279,7 @@ Scope {
     if (!current) round = [id]
     else if (round.indexOf(id) < 0) round = round.concat([id])
     current = id
+    held = true
     revision++
     saw(c)
     field.text = c.draft
@@ -380,7 +390,7 @@ Scope {
       // The cards are in Overlay too, where the last to come is on top. So the
       // field waits a layer below, and comes when it opens.
       WlrLayershell.layer: showing ? WlrLayer.Overlay : WlrLayer.Top
-      WlrLayershell.keyboardFocus: answering ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+      WlrLayershell.keyboardFocus: answering && root.held ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       implicitWidth: Style.space(380)
       implicitHeight: Style.space(600)
       mask: Region { item: win.showing ? plate : null }
@@ -414,6 +424,8 @@ Scope {
       BorderSurface {
         id: plate
         visible: win.showing
+        HoverHandler { enabled: win.answering; onHoveredChanged: if (win.answering) root.hovered(hovered) }
+        opacity: win.answering && !root.held ? 0.75 : 1
         width: parent.width
         // "Sent" covers a waiting card whole, rather than cutting through it.
         height: win.answering ? content.y + content.height + Style.space(10) + borderBottom : Style.space(64)
