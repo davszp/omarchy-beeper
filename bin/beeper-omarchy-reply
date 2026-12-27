@@ -359,7 +359,7 @@ class Bridge:
         group = chat.get("type") == "group"
         sender = short(plain(str(message.get("senderName") or "")), 40)
         self.waiting[chat_id] = name
-        self.tell(type="message", chat=chat_id, name=short(plain(chat.get("title") or "") or sender or "Beeper", 80),
+        self.tell(type="message", chat=chat_id, id=name, name=short(plain(chat.get("title") or "") or sender or "Beeper", 80),
                   platform=short(plain(chat.get("network") or ""), 40), text=f"{sender}: {text}" if group and sender else text,
                   image=self.picture(chat), canReply=not chat.get("isReadOnly"))
 
@@ -398,8 +398,7 @@ class Bridge:
         except OSError:
             return self.tell(type="sent", ref=order["ref"], ok=False, error="Beeper is not running.")
         self.tell(type="sent", ref=order["ref"], ok=True)
-        self.waiting.pop(order["chat"], None)
-        self.ask("POST", path(order["chat"], "read"), {})
+        self.saw(order)
         # Beeper took it. Whether the network did shows a little later.
         for wait in (3, 12, 30):
             time.sleep(wait)
@@ -409,6 +408,12 @@ class Bridge:
             if status == "FAIL_PERMANENT" or (status == "FAIL_RETRIABLE" and wait == 30):
                 return self.tell(type="undelivered", chat=order["chat"])
 
+    def saw(self, order):
+        """Read as far as the field showed it: what came since stays unread."""
+        if self.waiting.get(order["chat"]) == order["id"]:
+            self.waiting.pop(order["chat"], None)
+        self.ask("POST", path(order["chat"], "read"), {"messageID": order["id"]})
+
     def open(self, order):
         draft = {"draftText": order["text"]} if order.get("text") else {}
         self.ask("POST", "/v1/focus", {"chatID": order["chat"], **draft})
@@ -417,7 +422,7 @@ class Bridge:
     def obey(self):
         def attempt(order):
             try:
-                {"send": self.send, "open": self.open}[order["do"]](order)
+                {"send": self.send, "saw": self.saw, "open": self.open}[order["do"]](order)
             except (OSError, Problem, Refused, http.client.HTTPException) as error:
                 print(f"beeper-omarchy-reply: {order['do']}: {type(error).__name__}", file=sys.stderr)
 

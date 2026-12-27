@@ -43,7 +43,7 @@ function page(name, running) {
       buttons: [["Turn off", "liveOff"], ["Cancel", "settings"]] },
     replyOn: { title: "Turn on message notifications?", text: "New messages show as Omarchy cards. Super and the comma key replies without opening Beeper.\n\n"
         + "For that, Beeper has to give access. It asks you in its own window, and nothing is connected until you allow it there.\n\n"
-        + "The access can read your chats and send messages. One small helper on this computer has it, and only sends what you type. "
+        + "The access can read your chats and send messages. One small helper on this computer has it, and only sends what you type. Opening a reply marks those messages as seen. "
         + "Turning this off takes the access back.\n\nSwitch off notifications in Beeper's own settings, or you get everything twice.",
       buttons: [["Ask Beeper", "replyOn"], ["Cancel", "settings"]] },
     uninstall: { title: "Uninstall?", text: "Puts everything back as it was before the setup, and removes this plugin. Beeper itself, your chats and accounts stay." + restart,

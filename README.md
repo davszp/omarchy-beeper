@@ -75,6 +75,8 @@ Beeper is started without the remote control and picks up the theme when it star
   Muted, archived, low priority and snoozed chats stay quiet, and so does everything while you are in Beeper's window.
   In the field, Ctrl + O goes on in Beeper with what you typed, Tab and Shift + Tab go
   round the unread chats and Esc keeps a draft.
+  The card shows the newest messages and how many there are; the field shows all since your last reply, up to 12 rows.
+  Opening the field marks what it shows as seen, as opening the chat in Beeper does.
   Switch off notifications in Beeper's own settings, or you get everything twice.
 - **Send key and settings.** A reply sends with Beeper's own key, read from `SEND_MESSAGE` in
   Beeper's `config.json`, or with one you record there. The settings are kept in the widget's entry in `~/.config/omarchy/shell.json`.
@@ -99,7 +101,8 @@ all your chats and sends messages. Beeper has no smaller one that would do.
   gives the access back. If Beeper is closed at that moment, the key is only deleted here; Beeper's settings list it.
 - The key is in `~/.local/state/beeper-omarchy/access-key`, which only your account can read. It only goes to a Beeper
   that runs under your account, on this computer.
-- The helper asks for new messages and the chats they are in. It only sends what you type in the reply field. It
+- The helper asks for new messages and the chats they are in. It only sends what you type in the reply field,
+  and marks messages as seen when you open that field. It
   writes no messages to a log.
 - Omarchy keeps closed notifications, message text included, in `~/.local/state/omarchy/notifications` for up to 24 hours.
   Switch off **Keep in notification history** and new messages are not kept. Those already there, also after an uninstall,

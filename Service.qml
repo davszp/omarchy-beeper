@@ -16,7 +16,7 @@ Scope {
   id: root
 
   // Filled by the helper: key -> { chat, name, platform, image, canReply,
-  // messages, unread, at, card, draft }. The keys are our own, and new ones after
+  // messages, unread, at, card, onCard, last, saw, draft }. The keys are our own, and new ones after
   // a restart: a card from Omarchy's history must never open another chat.
   property var chats: ({})
   readonly property string session: Date.now().toString(36)
@@ -70,11 +70,19 @@ Scope {
     return Object.keys(chats).filter(function(id) { return id !== current && chats[id].unread > 0 }).length
   }
 
-  // What the card said: everything since your last reply, or that reply.
-  function body(c) {
+  // Everything since your last reply, or that reply.
+  function sinceReply(c) {
     var out = []
-    for (var i = c.messages.length - 1; i >= 0 && !c.messages[i].mine && out.length < 4; i--) out.unshift(c.messages[i].text)
-    return out.length || !c.messages.length ? out.join("\n") : "You: " + c.messages[c.messages.length - 1].text
+    for (var i = c.messages.length - 1; i >= 0 && !c.messages[i].mine; i--) out.unshift(c.messages[i].text)
+    return out.length || !c.messages.length ? out : ["You: " + c.messages[c.messages.length - 1].text]
+  }
+  property string shown: ""   // as much of that as fits the field
+  readonly property int maxRows: 12
+  // Beeper and the sender may know what you had in front of you.
+  function saw(c) {
+    if (!c.last || c.saw === c.last) return
+    c.saw = c.last
+    order({ "do": "saw", chat: c.chat, id: c.last })
   }
   function heading(c) { return words(c.name + (c.platform ? " · " + c.platform : "")) }
   function picture(c) { return c.image || "/usr/share/icons/hicolor/512x512/apps/beepertexts.png" }
@@ -115,11 +123,13 @@ Scope {
   function incoming(event) {
     if (!enabled) return
     var id = keyOf(event.chat)
-    if (!id) { id = session + "-" + (++lastKey); chats[id] = { chat: event.chat, messages: [], unread: 0, card: 0, draft: "" } }
+    if (!id) { id = session + "-" + (++lastKey); chats[id] = { chat: event.chat, messages: [], unread: 0, card: 0, onCard: "", last: "", saw: "", draft: "" } }
     var c = chats[id]
     c.name = event.name; c.platform = event.platform; c.image = event.image; c.canReply = event.canReply
-    c.messages = c.messages.concat([{ mine: false, text: event.text }]).slice(-8)
+    c.messages = c.messages.concat([{ mine: false, text: event.text }]).slice(-50)
     c.at = Date.now()
+    c.last = event.id
+    if (id === current) saw(c)
     // Whoever is in Beeper sees it there.
     if (id !== current && !inBeeper) { c.unread++; showCard(id) }
     revision++
@@ -140,7 +150,12 @@ Scope {
   }
   function showCard(id) {
     var c = chats[id]
-    card(id, heading(c), c.messages.slice(-Math.min(c.unread, 8)).map(function(m) { return m.text }).join("\n"), [])
+    // A card shows two lines, from the top. So only the newest go on it: two
+    // short messages, or one, and how many there are.
+    var texts = sinceReply(c).slice(-c.unread), last = texts.slice(-2)
+    if (last.some(function(text) { return text.length > 40 || text.indexOf("\n") >= 0 })) last = last.slice(-1)
+    c.onCard = last.join("\n")
+    card(id, heading(c) + (c.unread > last.length ? " · " + c.unread + " new" : ""), c.onCard, [])
   }
   function problem(id, what, why) { card(id, "Your reply to " + chats[id].name + " " + what, why, ["-u", "critical"]) }
 
@@ -183,6 +198,7 @@ Scope {
     else if (round.indexOf(id) < 0) round = round.concat([id])
     current = id
     revision++
+    saw(c)
     field.text = c.draft
     field.cursorPosition = field.length
     field.forceActiveFocus()
@@ -232,7 +248,7 @@ Scope {
     var text = field.text.trim(), id = current
     if (!text || !id) return
     var c = chats[id], ref = ++lastRef
-    c.messages = c.messages.concat([{ mine: true, text: text }]).slice(-8)
+    c.messages = c.messages.concat([{ mine: true, text: text }]).slice(-50)
     c.draft = ""
     field.text = ""
     current = ""
@@ -240,7 +256,7 @@ Scope {
     sending[ref] = { id: id, text: text }
     noticeFor = id
     notice = "󰔟  Sending to " + c.name
-    order({ "do": "send", ref: ref, chat: c.chat, text: text })
+    order({ "do": "send", ref: ref, chat: c.chat, id: c.last, text: text })
   }
   // Beeper took it, or not: then it is back in the field.
   function answered(event) {
@@ -291,11 +307,25 @@ Scope {
       WlrLayershell.layer: WlrLayer.Overlay
       WlrLayershell.keyboardFocus: answering ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       implicitWidth: Style.space(380)
-      implicitHeight: Style.space(420)
+      implicitHeight: Style.space(600)
       mask: Region { item: win.showing ? plate : null }
 
       Component.onCompleted: { var f = Object.assign({}, root.fields); f[modelData.name] = field; root.fields = f }
       Component.onDestruction: { var f = Object.assign({}, root.fields); delete f[modelData.name]; root.fields = f }
+
+      // The newest messages that fit, and how many came before them.
+      function fit() {
+        var c = root.chats[root.current]
+        if (!here || !c) return
+        var all = root.sinceReply(c), shown = ""
+        for (var n = 1; n <= all.length; n++) {
+          probe.text = (n < all.length ? "+" + (all.length - n) + " earlier\n" : "") + all.slice(-n).join("\n")
+          if (n > 1 && probe.lineCount > root.maxRows) break
+          shown = probe.text
+        }
+        root.shown = shown
+      }
+      Connections { target: root; function onRevisionChanged() { win.fit() } }
 
       FrameAnimation {
         // The second frame: the first with the field in it is on screen.
@@ -348,8 +378,9 @@ Scope {
             FontMetrics { id: metrics; font: said.font }
             FontMetrics { id: cardMetrics; font: cardSaid.font }
             Text { id: cardTitle; visible: false; text: title.text; textFormat: Text.PlainText; font { family: "Liberation Sans"; pixelSize: Style.font.title; bold: true } }
-            Text { id: cardSaid; visible: false; width: words.width; text: said.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; font { family: "Liberation Sans"; pixelSize: Style.font.title } }
+            Text { id: cardSaid; visible: false; width: words.width; text: root.chat ? root.chat.onCard : ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; font { family: "Liberation Sans"; pixelSize: Style.font.title } }
             Text { id: closeMark; visible: false; text: "✕"; font.pixelSize: Math.round(Style.font.caption * 1.44) }
+            Text { id: probe; visible: false; width: words.width; textFormat: Text.PlainText; wrapMode: Text.Wrap; font: said.font; onFontChanged: win.fit(); onWidthChanged: win.fit() }
             Image {
               id: face
               width: Style.space(40); height: width
@@ -383,10 +414,10 @@ Scope {
               Text {
                 id: said
                 width: parent.width
-                text: root.chat ? root.body(root.chat) : ""
+                text: root.shown
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
-                maximumLineCount: 8; elide: Text.ElideRight
+                maximumLineCount: root.maxRows; elide: Text.ElideRight
                 color: Qt.darker(Commons.Color.notifications.text, 1.15)
                 font { family: root.textFamily; pixelSize: Style.font.title }
               }

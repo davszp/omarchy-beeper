@@ -35,7 +35,7 @@ class Handler(BaseHTTPRequestHandler):
         if parts[1] == "focus": note("focus " + json.dumps(body)); return self.reply(200, {})
         chat = parts[2]
         if len(parts) == 3: return self.reply(200, chats[chat])
-        if parts[3] == "read": note("read " + chat); return self.reply(200, {})
+        if parts[3] == "read": note("read " + chat + " " + body.get("messageID", "all")); return self.reply(200, {})
         if len(parts) == 5: return self.reply(200, messages[parts[4]])
         note(f"send {chat} {json.dumps(body['text'])}")
         if state["fail"] == "refuse": return self.reply(400, {"message": "Too long for this network"})

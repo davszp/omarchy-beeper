@@ -63,15 +63,16 @@ if [[ ${PART:-} == history ]]; then
   kill $qs $qr $sway $fake 2>/dev/null; exit $fail
 fi
 base=$(cards)
-says maya "Bring the green tent! 🏕️" >/dev/null; check "a message shows a card" "$(( $(cards) - base ))" 1; grim "$OUT/reply-1-card.png"
+first=$(says maya "Bring the green tent! 🏕️"); check "a message shows a card" "$(( $(cards) - base ))" 1; grim "$OUT/reply-1-card.png"
 xdotool type "work "; sleep .3; check "a card does not take the keyboard" "$(state .text)" ""
 key super+comma; sleep .4; grim "$OUT/reply-1b-open.png"; echo "from card to field: $(state .waited) ms"
 top() { magick "$OUT/reply-$1.png" -gravity NorthEast -crop 386x82+0+0 +repage -gravity NorthWest -crop 58x82+0+0 +repage "$OUT/top-$1.png"; }
 top 1-card; top 1b-open; check "the picture stays where it was" "$(( $(magick compare -metric AE -fuzz 6% "$OUT/top-1-card.png" "$OUT/top-1b-open.png" null: 2>&1 | awk '{print int($1)}') < 40 ))" 1
 check "Super + , opens the field, closes the card" "$(state '.current + " " + (.focus|tostring)') $(( $(cards) - base ))" "Maya true 0"
+check "opening marks it as seen" "$(asked "^read !maya:x $first$")/$(asked "^read" 0)" 1/1
 xdotool type "Already by the door"; says tom "Got the tickets" >/dev/null
 check "another message leaves it alone" "$(state '.text + "/" + (.waiting|tostring)')" "Already by the door/1"; grim "$OUT/reply-2-field.png"
-key Return; sleep .3; check "Enter sends it to Beeper, and marks it read" "$(grep -A1 '^send' "$B/asked" | tr '\n' ' ')$(state '.last.Maya + "/" + .current')" 'send !maya:x "Already by the door" read !maya:x me:Already by the door/'
+key Return; sleep .3; check "Enter sends it to Beeper, and marks it read" "$(grep -A1 '^send' "$B/asked" | tr '\n' ' ')$(state '.last.Maya + "/" + .current')" 'send !maya:x "Already by the door" read !maya:x '"$first me:Already by the door/"
 says priya "x" >/dev/null; xdotool type "more"; key Return; check "then you type where you were" "$(cat "$B/typed")" "work more"
 open Priya; xdotool type "On my w"; key Escape; open Priya; check "Esc keeps the draft" "$(state .text)" "On my w"
 xdotool type "ay"; key shift+Return; xdotool type "x"; sleep .2; check "Shift + Enter is a new line" "$(state .text)" $'On my way\nx'
@@ -93,6 +94,12 @@ xdotool type "one"; key Return; xdotool type "two"; key ctrl+Return; check "Ente
 settings ',"replyLikeBeeper":false,"replySendKey":"alt+s"'; check "your own key" "$(keys)" alt+s
 open Tom; xdotool type "three"; key alt+s; check "sends too" "$(asked 'send !tom:x "three"')" 1
 put '{ broken' "$beeper"; settings; check "unreadable settings: Enter" "$(keys)" enter
+
+says maya "One" >/dev/null; says maya "Two, which is a good deal longer than one line of a card has room for" >/dev/null; for m in Three Four Five; do says maya $m >/dev/null; done; sleep .8
+grim "$OUT/reply-5-many.png"; live=$XDG_STATE_HOME/omarchy/notifications/live.json; check "many: the card has the newest, and how many" "$(jq -r '[.. | objects | select(.summary? // "" | startswith("Maya"))][0] | .summary + "/" + .body' "$live")" $'Maya · Signal · 5 new/Four\nFive'
+open Maya; sleep .2; grim "$OUT/reply-6-all.png"; check "the field has them all" "$(state .shown | tr '\n' '|')" "One|Two, which is a good deal longer than one line of a card has room for|Three|Four|Five|"
+last=$(says maya "Six"); check "one that comes while it is open shows, as seen" "$(state .shown | tail -1) $(asked "^read !maya:x $last$")" "Six 1"
+for m in 7 8 9 10 11 12 13 14; do says maya "$m" >/dev/null; done; grim "$OUT/reply-7-full.png"; check "12 rows at most, the oldest go" "$(state .shown | wc -l) $(state .shown | sed -n '1p;$p' | tr '\n' ' ')" "12 +3 earlier 14 "; key Escape
 
 foot --app-id=Beeper sleep 30 >/dev/null 2>&1 & window=$!; sleep .8; n=$(cards); says priya "you see this in Beeper" >/dev/null; check "working in Beeper: no card" "$(( $(cards) - n ))/$(state .last.Priya)" "0/you see this in Beeper"
 kill $window; sleep .5; says priya "and this here" >/dev/null; check "then cards again" "$(( $(cards) - n ))" 1
