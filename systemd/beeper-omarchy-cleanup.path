@@ -1,0 +1,8 @@
+[Unit]
+Description=Notice when the Beeper plugin is removed from Omarchy
+
+[Path]
+PathChanged=%h/.config/omarchy/plugins
+
+[Install]
+WantedBy=default.target

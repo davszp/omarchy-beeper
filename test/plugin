@@ -3,7 +3,7 @@
 [[ -n ${B:-} ]] || NO_TRAY_HOST=1 exec "$(dirname "$0")/isolated" "$(readlink -f "$0")" "$@"
 OUT=${1:-/tmp}; shell=/usr/share/omarchy/shell
 mkdir "$B/shell"; for d in Commons Ui; do cp -r "$shell/$d" "$B/shell/"; done
-cp -r "$HERE/../plugin" "$B/shell/plugin"; cp "$HERE/plugin-shell.qml" "$B/shell/shell.qml"
+mkdir "$B/shell/plugin"; cp "$HERE"/../{*.qml,*.js,manifest.json,install} "$B/shell/plugin/"; cp "$HERE/plugin-shell.qml" "$B/shell/shell.qml"
 QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software OMARCHY_PATH=/usr/share/omarchy quickshell -p "$B/shell" >"$B/log" 2>&1 & sleep 2.5
 python3 "$HERE/fake-beeper-tray.py" & 
 shot() { import -window root "$OUT/plugin-$1.png"; }

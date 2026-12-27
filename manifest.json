@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "author": "david",
   "license": "MIT",
-  "description": "Opens Beeper instantly, with a dot on the icon while messages are unread.",
+  "description": "Makes Beeper feel at home: opens instantly, follows the theme and font, shows unread messages in the bar.",
   "kinds": [
     "bar-widget"
   ],
@@ -24,6 +24,7 @@
       "followFont": true,
       "followTerminalFontSize": true,
       "showUnreadDot": true,
+      "liveTheming": false,
       "messageNotifications": false,
       "replyLikeBeeper": true,
       "replySendKey": "enter"
@@ -58,6 +59,12 @@
         "type": "boolean",
         "label": "Show unread dot",
         "defaultValue": true
+      },
+      {
+        "key": "liveTheming",
+        "type": "boolean",
+        "label": "Live theming (remote control, see README)",
+        "defaultValue": false
       },
       {
         "key": "messageNotifications",

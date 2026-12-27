@@ -7,6 +7,37 @@ follow `omarchy theme set` and `omarchy font set` live. Beeper itself is not mod
 
 *Assembled from captures of Beeper's window in six themes. People, chats and messages are fictional.*
 
+## Install
+
+    omarchy plugin add <this repository> --enable
+
+Then click the Beeper icon in the bar. It says what the setup adds, asks whether you want live theming, and changes
+nothing until you press **Set up**. Needs Beeper itself (the package `beeper-bin`), and `jq`, `python`, `busctl`,
+`hyprctl` and `uwsm-app`, which Omarchy has.
+
+Everything is a switch: right-click the icon to turn off the theme colors, font, font size, live theming, unread dot or
+message notifications, each on its own. With all theming off, Beeper looks the way it does without this plugin.
+
+## Uninstall
+
+Right-click the icon and choose **Uninstall**, or run `omarchy plugin remove io.github.davszp.beeper`. Both put every
+file back as it was, and leave Beeper, your chats and accounts alone. Beeper restarts once.
+
+`omarchy plugin remove` only deletes the plugin's own folder. A small systemd path unit notices that and does the rest;
+it goes too. `omarchy plugin disable` only takes the icon off the bar: Beeper stays themed.
+
+What the setup adds, all under your home folder:
+
+| | |
+|---|---|
+| `~/.config/hypr/hyprland.lua` | one line, for the start at login and opening without an animation (`~/.config/hypr/beeper.lua`) |
+| `~/.config/systemd/user/beeper-omarchy*` | applies the theme when it changes; cleans up after a removal |
+| `~/.config/omarchy/themed`, `hooks/font-set.d` | the style template and the font hook |
+| `~/.local/share/applications/beeper.desktop` | opens Beeper the fast way from the launcher |
+| `~/.local/bin/beeper-omarchy` | the command behind all this |
+| `~/.config/BeeperTexts` | `custom.css`, and `launch_app_minimized` in `config.json` |
+| `~/.local/state/beeper-omarchy` | your originals, for the uninstall |
+
 ## How it works
 
 - **Opening.** Closing Beeper only hides its window. `beeper-omarchy open` asks Beeper's tray icon over D-Bus to show it,
@@ -20,12 +51,12 @@ follow `omarchy theme set` and `omarchy font set` live. Beeper itself is not mod
   font does. It saves the CSS as Beeper's `custom.css` and
   puts it into the running app through Chromium's remote control, if you allowed that (see Security).
 
-Live theming is a choice at install, and off unless you say yes. It keeps one small helper running with Beeper. Without it,
+Live theming is a choice at setup, and off unless you say yes. It keeps one small helper running with Beeper. Without it,
 Beeper is started without the remote control and picks up the theme when it starts.
 
-- **Bar.** `plugin/` is a bar widget. A dot shows while messages are unread, read from the tooltip of Beeper's tray icon.
-  Left click opens Beeper, right click opens its settings: theme colors, font, font size and the dot can each be
-  switched off. **Message notifications**, off until switched on, are still a trial with invented chats (`trial/`). Their
+- **Bar.** `BarWidget.qml` is a bar widget. A dot shows while messages are unread, read from the tooltip of Beeper's tray icon.
+  Left click opens Beeper, right click opens its settings: theme colors, font, font size, live theming and the dot can
+  each be switched off. **Message notifications**, off until switched on, are still a trial with invented chats (`trial/`). Their
   quick reply sends with Beeper's own key, read from `SEND_MESSAGE` in
   Beeper's `config.json`, or with one you record there. They are kept in the widget's entry in `~/.config/omarchy/shell.json`.
 
@@ -65,7 +96,7 @@ not encrypted), change its style file or these scripts, or restart Beeper with a
 same without this project, to Beeper or any other app. Do not run software you do not trust under your account.
 
 **What it relies on.** The Linux setting `kernel.yama.ptrace_scope` has to be 1 or higher, as it is on Arch and Omarchy. At
-0, your programs may debug each other, and one could take over Beeper itself. The installer warns about it. Check it with
+0, your programs may debug each other, and one could take over Beeper itself. `./install` warns about it. Check it with
 `sysctl kernel.yama.ptrace_scope`; to set it, put `kernel.yama.ptrace_scope = 1` in `/etc/sysctl.d/10-ptrace.conf`.
 
 **The price.** One small Python process runs as long as Beeper does. If it is killed, Beeper quits as well.
@@ -73,24 +104,32 @@ same without this project, to Beeper or any other app. Do not run software you d
 **Without it.** The remote control is never turned on and the helper does not run. Beeper still opens fast, and the bar icon
 and unread dot work the same. A new theme, font or font size shows the next time Beeper starts.
 
-**Check or change it.** `beeper-omarchy status` says whether it is on. Run `./install` again to change your answer, then
-quit Beeper and open it again: a running Beeper keeps the remote control until it quits.
+**Check or change it.** `beeper-omarchy status` says whether it is on. Change it in the settings
+(right-click the icon): Beeper restarts once, because a running Beeper keeps the remote control until it quits.
 
-## Use
+## From a terminal
 
-    ./install                 # asks about live theming; run it again to change your mind
+In the plugin's folder, `~/.config/omarchy/plugins/io.github.davszp.beeper`:
+
+    ./install                 # the setup, asking about live theming in the terminal
     ./install --live-theming  # or --no-live-theming, without asking
-    ./install --uninstall     # closes Beeper and puts everything back as it was
+    ./install --uninstall
     beeper-omarchy status
+
+To work on it, link a clone there instead: `ln -s "$PWD" ~/.config/omarchy/plugins/io.github.davszp.beeper`.
 
 ## Test
 
     mkdir -p /tmp/b/css
-    test/render ~/.local/state/omarchy/current/theme /tmp/b/css/name.css
+    bin/render-theme ~/.local/state/omarchy/current/theme /tmp/b/css/name.css
     test/plugin /tmp/b        # the bar widget, against a stand-in tray icon
     test/uninstall            # install and uninstall in throwaway homes, compared byte for byte
     test/panel /tmp/b         # its settings panel, in a headless sway
     test/run /tmp/b           # throwaway Beeper on a virtual screen, themes named in test/run
     test/live-off /tmp/b      # the same without live theming
 
-Needs `jq`, `python`, `busctl`, `hyprctl`, `uwsm-app`; the tests also need `xvfb-run`, `xdotool`, `sway`, `grim`, ImageMagick and `python-dbus`.
+The tests also need `xvfb-run`, `xdotool`, `sway`, `grim`, ImageMagick and `python-dbus`.
+
+## License
+
+MIT, see `LICENSE`. Not affiliated with Beeper or Omarchy.

@@ -54,6 +54,8 @@ PanelWindow {
   IpcHandler {
     target: "test"
     function move(dx: int, dy: int): int { widget.moveCursor(dx, dy); return widget.cursor }
+    function page(): string { return widget.pageName }
+    function reset(): void { widget.settings = {}; widget.cursor = -1 }
     function enter(): void { widget.activateCursor() }
   }
 }

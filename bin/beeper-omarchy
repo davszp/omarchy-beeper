@@ -1,11 +1,12 @@
 #!/bin/bash
 
 # omarchy:summary=Open Beeper instantly and keep it on the current Omarchy theme and font
-# omarchy:args=<open [url]|start|quit|sync [font]|status>
+# omarchy:args=<open [url]|start|quit|restart|sync [font]|status>
 
 # open [url]   focus the window, show it if hidden, or start Beeper
 # start        start Beeper if it is not running (login)
 # quit         quit Beeper
+# restart      quit Beeper and open it again, if it is running
 # sync [font]  apply the current Omarchy theme and font, live
 # status       what is running, and whether live theming is available
 #
@@ -237,7 +238,8 @@ save_css() {
     mv "$CUSTOM_CSS" "$original"
   fi
   tmp=$(mktemp "$CUSTOM_CSS.XXXXXX")
-  printf '%s\n' "$css" >"$tmp"
+  # With all theming switched off, the user's own file applies again.
+  if [[ $css == "$MARK" && -f $original ]]; then cat "$original"; else printf '%s\n' "$css"; fi >"$tmp"
   mv "$tmp" "$CUSTOM_CSS"
 }
 
@@ -347,6 +349,21 @@ quit_beeper() {
   pid=$(beeper_pid) && kill "$pid"
 }
 
+restart_beeper() {
+  local pid
+
+  pid=$(beeper_pid) || return 0
+  kill "$pid"
+  for _ in {1..150}; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      open_beeper
+      return
+    fi
+    sleep 0.1
+  done
+  return 1
+}
+
 show_status() {
   local pid
 
@@ -372,11 +389,12 @@ case "$command" in
   open) open_beeper "$@" ;;
   start) beeper_pid >/dev/null || start_beeper ;;
   quit) quit_beeper ;;
+  restart) restart_beeper ;;
   sync) sync_theme "$@" ;;
   exec) exec_beeper "$@" ;;
   status) show_status ;;
   *)
-    echo "Usage: beeper-omarchy <open [url]|start|quit|sync [font]|status>" >&2
+    echo "Usage: beeper-omarchy <open [url]|start|quit|restart|sync [font]|status>" >&2
     exit 1
     ;;
 esac

@@ -5,7 +5,7 @@ if [[ ${1:-} != "--inside" ]]; then
   exec env -u HYPRLAND_INSTANCE_SIGNATURE -u XDG_STATE_HOME -u XDG_CONFIG_HOME -u WAYLAND_DISPLAY -u DISPLAY \
     unshare -r --pid --fork --mount-proc "$(readlink -f "$0")" --inside
 fi
-here=$(dirname "$(dirname "$(readlink -f "$0")")"); theme=$HOME/.local/state/omarchy/current/theme/colors.toml
+here=$(dirname "$(dirname "$(readlink -f "$0")")"); id=io.github.davszp.beeper; theme=$HOME/.local/state/omarchy/current/theme/colors.toml
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0
 snap() { (cd "$HOME" && find . -printf '%p %y %m %l ' \( -type f -exec sha256sum {} \; -o -printf '\n' \) | sort); }
 home() {
@@ -13,13 +13,36 @@ home() {
   mkdir -p "$HOME"/{run,.config/{omarchy,hypr,BeeperTexts},.local/state/omarchy/current/theme}
   cp /usr/share/omarchy/config/omarchy/shell.json "$HOME/.config/omarchy/"; cp "$theme" "$HOME/.local/state/omarchy/current/theme/"
   printf '{"zoom": 1,\n   "b":2}' >"$HOME/.config/BeeperTexts/config.json"; printf -- '-- mine\n' >"$HOME/.config/hypr/hyprland.lua"
+  add
+}
+plugin() { echo "$HOME/.config/omarchy/plugins/$id"; }
+# As "omarchy plugin add" leaves it: a copy, on the bar.
+add() {
+  mkdir -p "$(plugin)"; (cd "$here" && git ls-files -co --exclude-standard -z | grep -zvE '^(test|trial)/' | xargs -0 cp --parents -t "$(plugin)")
+  jq --arg id $id '.bar.layout.right += [{id: $id}]' "$HOME/.config/omarchy/shell.json" >"$T/j"; cat "$T/j" >"$HOME/.config/omarchy/shell.json"
 }
 same() { if diff <(echo "$2") <(snap); then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
-go() { "$here/install" "$@" >/dev/null </dev/null || { echo "FAIL install $*"; fail=1; }; }
+go() { "$(plugin)/install" "$@" >/dev/null </dev/null || { echo "FAIL install $*"; fail=1; }; }
 
 home fresh; before=$(snap); go --live-theming; "$HOME/.local/bin/beeper-omarchy" sync; go --uninstall; same "fresh system" "$before"
 before=$(snap); go; go --live-theming; go --no-live-theming; "$HOME/.local/bin/beeper-omarchy" sync; go --uninstall; same "installed three times" "$before"
 before=$(snap); go --uninstall; same "uninstall without install" "$before"
+
+home panel; before=$(snap); go --panel
+got="$(cat "$HOME/run/beeper-omarchy.setup") $(cat "$HOME/.local/state/beeper-omarchy/installed")"; [[ $got == "done 1" ]] && echo "ok   the panel hears that it is done" || { echo "FAIL panel: $got"; fail=1; }
+"$HOME/.local/bin/beeper-omarchy" sync; go --uninstall; same "set up from the panel" "$before"
+
+# "omarchy plugin remove" deletes the folder and the bar entry, nothing else.
+remove() { rm -r "$(plugin)"; jq --arg id $id 'del(.bar.layout[][] | select(.id? == $id))' "$HOME/.config/omarchy/shell.json" >"$T/j"; cat "$T/j" >"$HOME/.config/omarchy/shell.json"; }
+home removed; cp -a "$HOME" "$T/keep"; remove; before=$(snap); rm -rf "$HOME"; mv "$T/keep" "$HOME"
+go --live-theming; "$HOME/.local/bin/beeper-omarchy" sync; cleanup=$HOME/.local/state/beeper-omarchy/cleanup
+with=$(snap); CLEANUP_WAIT=0 bash "$cleanup" --if-removed; same "nothing happens while the plugin is there" "$with"
+remove; CLEANUP_WAIT=0 bash "$cleanup" --if-removed >/dev/null || { echo "FAIL cleanup"; fail=1; }; same "plugin removed without uninstalling" "$before"
+
+home off; echo '/* my css */' >"$HOME/.config/BeeperTexts/custom.css"; go --no-live-theming
+jq '(.bar.layout[][] | objects | select(.id == "io.github.davszp.beeper")) += {followTheme:false,followFont:false,followTerminalFontSize:false}' "$HOME/.config/omarchy/shell.json" >"$T/j"; cat "$T/j" >"$HOME/.config/omarchy/shell.json"
+"$HOME/.local/bin/beeper-omarchy" sync; "$HOME/.local/bin/beeper-omarchy" sync
+[[ $(<"$HOME/.config/BeeperTexts/custom.css") == '/* my css */' ]] && echo "ok   all theming off: Beeper's look is untouched" || { echo "FAIL theming off"; head -5 "$HOME/.config/BeeperTexts/custom.css"; fail=1; }
 
 home own; mkdir -p "$HOME"/.local/{bin,share/applications} "$HOME/.config/omarchy/hooks/font-set.d"
 echo '/* my css */' >"$HOME/.config/BeeperTexts/custom.css"; printf '[Desktop Entry]\nExec=mine\n' >"$HOME/.local/share/applications/beeper.desktop"
@@ -32,6 +55,6 @@ home changed; go --live-theming
 echo '-- added later' >>"$HOME/.config/hypr/hyprland.lua"; echo x >"$HOME/.config/omarchy/themed/other.tpl"
 for f in omarchy/shell.json BeeperTexts/config.json; do jq '.later = 1' "$HOME/.config/$f" >"$T/j"; cat "$T/j" >"$HOME/.config/$f"; done
 go --uninstall
-got=$(cat "$HOME/.config/hypr/hyprland.lua"; ls "$HOME/.config/omarchy/themed"; jq -c . "$HOME/.config/BeeperTexts/config.json"; jq -c .later "$HOME/.config/omarchy/shell.json"; grep -rl beeper "$HOME" | wc -l)
+got=$(cat "$HOME/.config/hypr/hyprland.lua"; ls "$HOME/.config/omarchy/themed"; jq -c . "$HOME/.config/BeeperTexts/config.json"; jq -c .later "$HOME/.config/omarchy/shell.json"; grep -rl --exclude-dir=plugins --exclude=shell.json beeper "$HOME" | wc -l)
 if [[ $got == $'-- mine\n-- added later\nother.tpl\n{"zoom":1,"b":2,"later":1}\n1\n0' ]]; then echo "ok   later changes by the user stay"; else echo "FAIL later changes: $got"; fail=1; fi
 exit $fail

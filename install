@@ -1,15 +1,18 @@
 #!/bin/bash
 
-# Install beeper-omarchy for this user, or undo that with --uninstall. Files are
-# symlinked to this folder. What was there before is kept in STATE, so that
-# uninstalling puts it back and leaves nothing behind.
+# Sets up the plugin for this user once Omarchy has added it, or undoes that.
+# Files are symlinked to this folder. What was there before is kept in STATE, so
+# that uninstalling puts it back and leaves nothing behind.
 #
 #   ./install [--live-theming | --no-live-theming]   asks when neither is given
-#   ./install --uninstall
+#   ./install --panel       from the plugin's panel, which saves the choice
+#   ./install --uninstall   undoes the setup and removes the plugin
+#
+# A copy is kept in STATE as "cleanup" and run with --if-removed when the plugin
+# is gone, because "omarchy plugin remove" only deletes this folder.
 
 set -euo pipefail
 
-HERE=$(dirname "$(readlink -f "$0")")
 OMARCHY=$HOME/.config/omarchy
 HYPR=$HOME/.config/hypr
 UNITS=$HOME/.config/systemd/user
@@ -18,19 +21,26 @@ PLUGIN=io.github.davszp.beeper
 BEEPER_CONFIG=$HOME/.config/BeeperTexts/config.json
 DESKTOP=$HOME/.local/share/applications/beeper.desktop
 STATE=$HOME/.local/state/beeper-omarchy
+PLUGIN_DIR=$OMARCHY/plugins/$PLUGIN
+SETUP=1 # raise when an update needs the setup to run again, here and in Model.js
 CURRENT=$HOME/.local/state/omarchy/current/theme
 RUNTIME=${XDG_RUNTIME_DIR:-/run/user/$UID}
-REQUIRE='require("hypr.beeper")'
+# Not a plain require: a missing file must never break the Hyprland config.
+REQUIRE='pcall(require, "hypr.beeper")'
+OLD_REQUIRE='require("hypr.beeper")'
+
+HERE=$(dirname "$(readlink -f "$0")")
+[[ $HERE != "$(readlink -f "$STATE")" ]] || HERE=$(<"$STATE/source")
 
 LINKS=(
   "bin/beeper-omarchy $HOME/.local/bin/beeper-omarchy"
   "themed/beeper.css.tpl $OMARCHY/themed/beeper.css.tpl"
   "hooks/font-set $OMARCHY/hooks/font-set.d/beeper"
-  "plugin $OMARCHY/plugins/$PLUGIN"
   "systemd/beeper-omarchy.path $UNITS/beeper-omarchy.path"
   "systemd/beeper-omarchy.service $UNITS/beeper-omarchy.service"
   "hypr/beeper.lua $HYPR/beeper.lua"
 )
+COPIES=("$UNITS/beeper-omarchy-cleanup.path" "$UNITS/beeper-omarchy-cleanup.service")
 
 # mkdir -p that remembers which folders are new.
 make_dir() {
@@ -93,6 +103,10 @@ hyprland_edit() {
 add_require() {
   ln -sfn "$HERE/hypr/beeper.lua" "$HYPR/beeper.lua"
   grep -qxF "$REQUIRE" "$HYPR/hyprland.lua" && return
+  if grep -qxF "$OLD_REQUIRE" "$HYPR/hyprland.lua"; then
+    sed -i "s/^$OLD_REQUIRE\$/$REQUIRE/" "$HYPR/hyprland.lua"
+    return
+  fi
   keep_original "$HYPR/hyprland.lua"
   printf '\n%s\n' "$REQUIRE" >>"$HYPR/hyprland.lua"
 }
@@ -100,10 +114,10 @@ add_require() {
 # Takes out the line and the empty one added above it.
 drop_require() {
   local file=$HYPR/hyprland.lua tmp
-  if grep -qxF "$REQUIRE" "$file"; then
+  if grep -qxF -e "$REQUIRE" -e "$OLD_REQUIRE" "$file"; then
     tmp=$(mktemp)
-    awk -v ours="$REQUIRE" '
-      $0 == ours { if (held && blank == "") held = 0; next }
+    awk -v ours="$REQUIRE" -v old="$OLD_REQUIRE" '
+      $0 == ours || $0 == old { if (held && blank == "") held = 0; next }
       { if (held) print blank; blank = $0; held = 1 }
       END { if (held) print blank }
     ' "$file" >"$tmp"
@@ -122,25 +136,17 @@ drop_require() {
 # too. Only a Beeper of this home folder, so a test never ends the real one.
 quit_beeper() {
   local pid
+  WAS_RUNNING=false
   pid=$(pgrep -u "$UID" -xo beepertexts) || return 0
   [[ $(readlink "/proc/$pid/fd/"* 2>/dev/null) == *"$HOME/.config/BeeperTexts/"* ]] || return 0
-  "$HERE/bin/beeper-omarchy" quit
+  kill "$pid"
+  WAS_RUNNING=true
   for _ in {1..150}; do
     kill -0 "$pid" 2>/dev/null || return 0
     sleep 0.1
   done
   echo "Beeper did not quit. Close it and run this again." >&2
   return 1
-}
-
-# Sixth on the right, where Beeper's button has always been.
-add_to_bar() {
-  edit_json "$SHELL_JSON" --arg id "$PLUGIN" \
-    'if any(.bar.layout[][]; .id? == $id) then . else .bar.layout.right |= .[:5] + [{id: $id}] + .[5:] end'
-}
-
-remove_from_bar() {
-  edit_json "$SHELL_JSON" --arg id "$PLUGIN" 'del(.bar.layout[][] | select(.id? == $id))'
 }
 
 # The stored choice: true, false, or nothing.
@@ -178,7 +184,7 @@ that without this project too.
   No   The remote control stays off. Beeper still opens fast, and gets your
        theme the next time it starts.
 
-Run ./install again to change it. README.md explains how it is secured.
+You can change it later in the settings: right-click Beeper in the bar. README.md explains how it is secured.
 
 TEXT
   gum confirm --default="${current:-false}" "Turn on live theming?" >&2 || code=$?
@@ -189,25 +195,31 @@ TEXT
   esac
 }
 
-case "${1:-}" in
-  --live-theming) LIVE=true ;;
-  --no-live-theming) LIVE=false ;;
-  --uninstall) ;;
-  "") LIVE=$(ask_live_theming) || { echo "Cancelled, nothing was changed." >&2; exit 1; } ;;
-  *) echo "Usage: ./install [--live-theming | --no-live-theming | --uninstall]" >&2; exit 1 ;;
-esac
+fail() { echo "$*" >&2; exit 1; }
 
-if [[ ${1:-} == "--uninstall" ]]; then
+# What the panel shows while it waits: working, done, or failed and why.
+report() {
+  local code=$?
+  if (( code == 0 )); then echo "done"; else echo "failed: $(tail -n1 "$RUNTIME/beeper-omarchy.log")"; fi >"$RUNTIME/beeper-omarchy.setup"
+}
+
+uninstall() {
   quit_beeper
   if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
-    systemctl --user disable --now beeper-omarchy.path 2>/dev/null || true
+    systemctl --user disable --now beeper-omarchy.path beeper-omarchy-cleanup.path 2>/dev/null || true
+    # Not stopped: this may be running in it.
+    systemctl --user disable beeper-omarchy-cleanup.service 2>/dev/null || true
     systemctl --user stop beeper-omarchy.service 2>/dev/null || true
     systemctl --user reset-failed beeper-omarchy.path beeper-omarchy.service 2>/dev/null || true
   fi
 
   hyprland_edit drop_require
-  remove_from_bar
-  restore_json "$SHELL_JSON"
+  # Only written here by an install from the command line; the panel leaves
+  # this file to Omarchy.
+  if [[ -f $STATE/original$SHELL_JSON ]]; then
+    edit_json "$SHELL_JSON" --arg id "$PLUGIN" 'del(.bar.layout[][] | objects | select(.id? == $id) | .liveTheming)'
+    restore_json "$SHELL_JSON"
+  fi
   before=$(jq -c .launch_app_minimized "$STATE/original$BEEPER_CONFIG" 2>/dev/null) || before=null
   edit_json "$BEEPER_CONFIG" --argjson before "${before:-null}" \
     'if $before == null then del(.launch_app_minimized) else .launch_app_minimized = $before end'
@@ -217,10 +229,13 @@ if [[ ${1:-} == "--uninstall" ]]; then
     target=${link#* }
     [[ -L $target && $(readlink "$target") == "$HERE"/* ]] && rm "$target"
   done
+  for target in "${COPIES[@]}"; do
+    grep -qs "Beeper plugin" "$target" && rm "$target"
+  done
   grep -qs "^Exec=$HOME/.local/bin/beeper-omarchy" "$DESKTOP" && rm "$DESKTOP"
   css=$HOME/.config/BeeperTexts/custom.css
   [[ -f $css ]] && head -n1 "$css" | grep -q beeper-omarchy && rm "$css"
-  rm -f "$CURRENT/beeper.css" "$RUNTIME"/beeper-omarchy.{live,lock,tray}
+  rm -f "$CURRENT/beeper.css" "$RUNTIME"/beeper-omarchy.{live,lock,tray,setup,log}
 
   # Files of the user's own that ours took the place of.
   for target in "${LINKS[@]#* }" "$DESKTOP" "$css"; do
@@ -233,15 +248,49 @@ if [[ ${1:-} == "--uninstall" ]]; then
 
   if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
     systemctl --user daemon-reload
-    hyprctl eval "$(sed -n 's/no_anim = true/no_anim = false/; /^o.window/p' "$HERE/hypr/beeper.lua")" >/dev/null
-    omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
+    hyprctl eval 'o.window({ class = "^(BeeperTexts|beepertexts|Beeper)$" }, { no_anim = false })' >/dev/null
+    # Someone who was reading messages should go on getting them.
+    if $WAS_RUNNING; then setsid uwsm-app -- beeper.desktop </dev/null >/dev/null 2>&1 & fi
+    if [[ -e $PLUGIN_DIR || -L $PLUGIN_DIR ]]; then omarchy-plugin-remove "$PLUGIN" --yes >/dev/null || true; fi
+    omarchy-notification-send -g 󰍡 "Beeper is as it was before" "The Beeper plugin and its changes are gone." || true
   fi
-  echo "Removed, and everything it changed is as it was. Beeper is closed: open it as usual."
-  echo "Only this folder is left, delete it if you like: $HERE"
-  exit 0
+  echo "Removed, and everything it changed is as it was."
+}
+
+RESTART=false
+case "${1:-}" in
+  --live-theming) LIVE=true ;;
+  --no-live-theming) LIVE=false ;;
+  --panel)
+    echo working >"$RUNTIME/beeper-omarchy.setup"
+    exec >"$RUNTIME/beeper-omarchy.log" 2>&1
+    trap report EXIT
+    LIVE="" RESTART=true
+    ;;
+  --if-removed)
+    # An update or a reinstall may be putting it back this moment.
+    sleep "${CLEANUP_WAIT:-3}"
+    if [[ ! -f $PLUGIN_DIR/manifest.json && -d $STATE ]]; then uninstall; fi
+    exit
+    ;;
+  --uninstall) uninstall; exit ;;
+  "") LIVE=ask ;;
+  *) echo "Usage: ./install [--live-theming | --no-live-theming | --uninstall]" >&2; exit 1 ;;
+esac
+
+[[ -f /usr/share/applications/beeper.desktop ]] || fail "Beeper is not installed. It is the package beeper-bin."
+[[ $(readlink -f "$PLUGIN_DIR") == "$HERE" ]] || fail "Add the plugin first: omarchy plugin add <this repository> --enable"
+if [[ $LIVE == ask ]]; then
+  LIVE=$(ask_live_theming) || fail "Cancelled, nothing was changed."
 fi
 
+# Beeper writes its settings when it quits, over ours.
+if $RESTART; then quit_beeper; fi
+
 mkdir -p "$STATE"
+# First of all, so that whatever happens next can be undone.
+echo "$HERE" >"$STATE/source"
+cat "$HERE/install" >"$STATE/cleanup"
 for link in "${LINKS[@]}"; do
   target=${link#* }
   [[ $target == "$HYPR"/* ]] && continue
@@ -251,10 +300,9 @@ for link in "${LINKS[@]}"; do
 done
 
 # Omarchy renders the template at the next theme switch; do the current theme now.
-"$HERE/test/render" "$CURRENT" "$CURRENT/beeper.css"
+"$HERE/bin/render-theme" "$CURRENT" "$CURRENT/beeper.css"
 
-add_to_bar
-edit_json "$SHELL_JSON" --arg id "$PLUGIN" --argjson live "$LIVE" '(.bar.layout[][] | objects | select(.id == $id)).liveTheming = $live'
+[[ -z $LIVE ]] || edit_json "$SHELL_JSON" --arg id "$PLUGIN" --argjson live "$LIVE" '(.bar.layout[][] | objects | select(.id == $id)).liveTheming = $live'
 edit_json "$BEEPER_CONFIG" '.launch_app_minimized = true'
 
 # App launcher and beeper:// links.
@@ -262,26 +310,34 @@ make_dir "${DESKTOP%/*}"
 grep -qs "^Exec=$HOME/.local/bin/beeper-omarchy" "$DESKTOP" || keep_original "$DESKTOP"
 sed "s|^Exec=.*|Exec=$HOME/.local/bin/beeper-omarchy open %U|" /usr/share/applications/beeper.desktop >"$DESKTOP"
 
+for target in "${COPIES[@]}"; do cp "$HERE/systemd/${target##*/}" "$target"; done
+
 hyprland_edit add_require
 if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   hyprctl eval "$(grep '^o.window' "$HERE/hypr/beeper.lua")"
   systemctl --user daemon-reload
-  systemctl --user enable --now beeper-omarchy.path
+  systemctl --user enable --now beeper-omarchy.path beeper-omarchy-cleanup.path
+  systemctl --user enable beeper-omarchy-cleanup.service
 fi
 
 # With this at 0, any program of yours can take over any other by debugging it.
-if $LIVE && [[ $(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo 0) == 0 ]]; then
+if [[ $(live_choice) == true && $(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo 0) == 0 ]]; then
   cat >&2 <<'TEXT'
 Warning: this system lets your programs debug each other (kernel.yama.ptrace_scope
 is 0 or missing), so one could take over Beeper and its remote control. That is
 true of every app you run. Setting it to 1 closes this; see README.md.
 TEXT
 fi
-if [[ $(live_choice) != "$LIVE" ]]; then
+echo "$SETUP" >"$STATE/installed"
+
+if $RESTART; then
+  # Only a Beeper that was open comes back.
+  if $WAS_RUNNING; then "$HERE/bin/beeper-omarchy" open; fi
+elif [[ $(live_choice) != "$LIVE" ]]; then
   echo "Installed, but the live theming choice could not be saved in $SHELL_JSON, so it stays off." >&2
-elif $LIVE; then
+elif [[ $LIVE == true ]]; then
   echo "Installed with live theming."
 else
   echo "Installed without live theming: theme changes show when Beeper starts."
 fi
-echo "If Beeper is running, quit it and open it once from the bar. Run ./install again to change this."
+$RESTART || echo "If Beeper is running, quit it and open it once from the bar."

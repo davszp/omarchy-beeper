@@ -19,7 +19,7 @@ case "${1:-start}" in
     mkfifo -m 600 "$run/open"
     # Quickshell finds Omarchy's kit only next to the config.
     cp -r "$shell/Commons" "$shell/Ui" "$run/"
-    cp -r "$here"/*.qml "$here/faces" "$here/../../plugin/SendKey.js" "$run/"
+    cp -r "$here"/*.qml "$here/faces" "$here/../../SendKey.js" "$run/"
     setsid -f quickshell -n -p "$run" >"$run/log" 2>&1 </dev/null
     for _ in {1..50}; do
       running || { sleep .1; continue; }

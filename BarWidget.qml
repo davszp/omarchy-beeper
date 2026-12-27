@@ -25,6 +25,45 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
+  // Set up by the install script, which only runs when asked to here.
+  readonly property string folder: decodeURIComponent(String(Qt.resolvedUrl(".")).replace(/^file:\/\//, ""))
+  readonly property WatchedFile marker: WatchedFile { path: Quickshell.env("HOME") + "/.local/state/beeper-omarchy/installed" }
+  readonly property WatchedFile launcher: WatchedFile { path: "/usr/share/applications/beeper.desktop" }
+  readonly property WatchedFile progress: WatchedFile {
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/beeper-omarchy.setup"
+    onTextChanged: root.marker.reread()
+  }
+  readonly property bool ready: parseInt(marker.text) === Model.SETUP
+  readonly property bool working: progress.text.trim() === "working"
+  readonly property string failure: /^failed: /.test(progress.text) ? progress.text.trim().slice(8) : ""
+
+  // "" is the settings; the others ask something, see Model.page.
+  property string asked: ""
+  readonly property string pageName: ready ? asked : launcher.text ? "setup" : "missing"
+  readonly property var page: Model.page(pageName, running)
+  readonly property var buttons: page ? page.buttons : [["Open", "open"], ["Quit", "quit"], ["Uninstall", "askUninstall"]]
+  property bool liveChoice: false
+  onPageNameChanged: cursor = -1
+
+  function act(name) {
+    if (working) return
+    if (name === "open" || (name === "quit" && running)) run(name)
+    else if (name === "askUninstall") asked = "uninstall"
+    else if (name === "settings") asked = ""
+    else if (name === "close") close()
+    else if (name === "setup") {
+      save("liveTheming", liveChoice)
+      Quickshell.execDetached(["bash", folder + "install", "--panel"])
+    } else if (name === "liveOn" || name === "liveOff") {
+      save("liveTheming", name === "liveOn")
+      asked = ""
+      if (running) Quickshell.execDetached([command, "restart"])
+    } else if (name === "uninstall") {
+      close()
+      Quickshell.execDetached(["bash", folder + "install", "--uninstall"])
+    }
+  }
+
   // Which key sends a quick reply.
   readonly property WatchedFile beeperConfig: WatchedFile {
     path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/BeeperTexts/config.json"
@@ -36,9 +75,11 @@ Panel {
   property bool recording: false
   property string recordingProblem: ""
 
-  // The settings first, your own send key if you have one, then Open and Quit.
+  // The switches first, your own send key if you have one, then the buttons,
+  // which share a line. The setup has one switch.
   onRowCountChanged: cursor = Math.min(cursor, rowCount - 1)
-  readonly property int rowCount: switchCount + (ownSendKey ? 1 : 0) + 2
+  readonly property int rowCount: firstButton + buttons.length
+  readonly property int firstButton: pageName === "setup" ? 1 : page ? 0 : switchCount + (ownSendKey ? 1 : 0)
   property int cursor: -1
 
   function run(action) {
@@ -74,21 +115,26 @@ Panel {
   function moveCursor(dx, dy) {
     var last = rowCount - 1
     if (cursor < 0) cursor = 0
-    else if (dx !== 0) { if (cursor >= last - 1) cursor = dx > 0 ? last : last - 1 }
-    // Open and Quit share a line.
-    else if (dy > 0) cursor = cursor >= last - 1 ? cursor : cursor + 1
-    else cursor = cursor === last ? last - 2 : Math.max(0, cursor - 1)
+    else if (dx !== 0) { if (cursor >= firstButton) cursor = Math.max(firstButton, Math.min(last, cursor + dx)) }
+    else if (dy > 0) cursor = cursor >= firstButton ? cursor : cursor + 1
+    else cursor = Math.max(0, Math.min(cursor, firstButton) - 1)
   }
 
   function activateCursor() {
     if (cursor < 0) return
-    if (cursor < switchCount) toggleSetting(Model.settings[cursor].key)
-    else if (cursor === rowCount - 2) run("open")
-    else if (cursor === rowCount - 1) { if (running) run("quit") }
+    if (cursor >= firstButton) act(buttons[cursor - firstButton][1])
+    else if (page) liveChoice = !liveChoice
+    else if (cursor < switchCount) flip(Model.settings[cursor].key)
     else recording = true
   }
 
-  onOpenedChanged: { cursor = -1; recording = false }
+  // Live theming is explained before it changes.
+  function flip(key) {
+    if (key === "liveTheming") asked = isOn(key) ? "liveOff" : "liveOn"
+    else toggleSetting(key)
+  }
+
+  onOpenedChanged: { cursor = -1; recording = false; asked = ""; marker.reread(); progress.reread(); launcher.reread() }
   onRecordingChanged: recordingProblem = ""
 
   ShellIpc {
@@ -98,6 +144,7 @@ Panel {
     function toggle(): void { root.toggle() }
     function toggleSetting(key: string): string {
       if (!Model.settings.some(s => s.key === key)) return "unknown setting"
+      if (key === "liveTheming") return "ask in the panel"
       return root.toggleSetting(key) ? "saved" : "not saved"
     }
   }
@@ -109,10 +156,10 @@ Panel {
     text: root.setting("icon", String.fromCodePoint(0xF0361))
     fontSize: Style.font.icon
     dimmed: !root.running
-    tooltipText: Model.tooltip(root.running, root.unread)
+    tooltipText: root.ready ? Model.tooltip(root.running, root.unread) : "Beeper: click to set up"
     onPressed: function (b) {
-      if (b === Qt.LeftButton) root.run("open")
-      else if (b === Qt.RightButton) root.toggle()
+      if (b === Qt.LeftButton && root.ready) root.run("open")
+      else if (b === Qt.LeftButton || b === Qt.RightButton) root.toggle()
     }
 
     Rectangle {
@@ -157,7 +204,41 @@ Panel {
           width: parent.width
           spacing: Style.spacing.md
 
-          PanelSectionHeader { text: Model.tooltip(root.running, root.unread) }
+          PanelSectionHeader { text: root.page ? root.page.title : Model.tooltip(root.running, root.unread) }
+
+          Text {
+            visible: root.page !== null
+            width: parent.width
+            text: root.page ? root.page.text : ""
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            color: Commons.Color.foreground
+            font.family: Style.font.family
+            font.pixelSize: Style.font.body
+          }
+
+          Toggle {
+            visible: root.pageName === "setup"
+            width: column.width
+            label: "Live theming"
+            description: "Change the look while Beeper runs"
+            checked: root.liveChoice
+            hasCursor: root.cursor === 0
+            activeFocusOnTab: false
+            onHovered: function (over) { if (over) root.cursor = 0 }
+            onClicked: root.liveChoice = !root.liveChoice
+          }
+
+          Text {
+            visible: root.pageName === "setup"
+            width: parent.width
+            text: root.working ? "Setting up…" : root.failure ? "That did not work: " + root.failure : Model.LIVE
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            color: root.failure && !root.working ? Commons.Color.urgent : Qt.darker(Commons.Color.foreground, 1.5)
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
+          }
 
           Repeater {
             model: Model.settings
@@ -166,20 +247,20 @@ Panel {
               required property var modelData
               required property int index
               width: column.width
-              visible: index < root.switchCount
+              visible: !root.page && index < root.switchCount
               label: modelData.label
               description: root.describe(modelData)
               checked: root.isOn(modelData.key)
               hasCursor: root.cursor === index
               activeFocusOnTab: false
               onHovered: function (over) { if (over) root.cursor = index }
-              onClicked: root.toggleSetting(modelData.key)
+              onClicked: root.flip(modelData.key)
             }
           }
 
           Button {
             id: recorder
-            visible: root.ownSendKey
+            visible: root.ownSendKey && !root.page
             width: column.width
             bordered: true
             text: !root.recording ? "Send with " + root.sendKey + "  (change)"
@@ -215,7 +296,7 @@ Panel {
           }
 
           Text {
-            visible: root.setting("liveTheming", false) !== true
+            visible: !root.page && !root.isOn("liveTheming")
             width: parent.width
             text: "Look changes show when Beeper next starts"
             textFormat: Text.PlainText
@@ -226,27 +307,25 @@ Panel {
           }
 
           Row {
+            id: row
             width: parent.width
             spacing: Style.spacing.md
 
-            Button {
-              width: (parent.width - parent.spacing) / 2
-              text: "Open"
-              bordered: true
-              hasCursor: root.cursor === root.rowCount - 2
-              onHovered: function (over) { if (over) root.cursor = root.rowCount - 2 }
-              onClicked: root.run("open")
-            }
+            Repeater {
+              model: root.buttons
 
-            Button {
-              width: (parent.width - parent.spacing) / 2
-              text: "Quit"
-              bordered: true
-              enabled: root.running
-              opacity: enabled ? 1 : 0.4
-              hasCursor: root.cursor === root.rowCount - 1
-              onHovered: function (over) { if (over) root.cursor = root.rowCount - 1 }
-              onClicked: root.run("quit")
+              Button {
+                required property var modelData
+                required property int index
+                width: (row.width - row.spacing * (root.buttons.length - 1)) / root.buttons.length
+                text: modelData[0]
+                bordered: true
+                enabled: !root.working && (modelData[1] !== "quit" || root.running)
+                opacity: enabled ? 1 : 0.4
+                hasCursor: root.cursor === root.firstButton + index
+                onHovered: function (over) { if (over) root.cursor = root.firstButton + index }
+                onClicked: root.act(modelData[1])
+              }
             }
           }
         }
