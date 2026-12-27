@@ -1,16 +1,24 @@
 import QtQuick
 import Quickshell
-import qs.Commons
+import qs.Commons as Commons
 import "plugin" as Plugin
 
-// Shows the widget large enough to look at, and prints its state.
-FloatingWindow {
-  implicitWidth: 200; implicitHeight: 60
-  color: "#1a1b26"
+// The widget by itself, printing its state.
+PanelWindow {
+  anchors { top: true; left: true; right: true }
+  implicitHeight: 32
+  color: Commons.Color.background
   Plugin.BarWidget {
     id: widget
     anchors.centerIn: parent
-    onRunningChanged: console.log("STATE running=" + running + " unread=" + unread)
-    onUnreadChanged: console.log("STATE running=" + running + " unread=" + unread)
+    function find(item) {
+      if (item.objectName === "unreadDot") return item
+      for (var i = 0; i < item.children.length; i++) { var found = find(item.children[i]); if (found) return found }
+      return null
+    }
+    readonly property string now: "STATE running=" + running + " unread=" + unread
+    function say() { console.log(now + " dot=" + find(widget).visible) }
+    onNowChanged: Qt.callLater(say)
+    Component.onCompleted: say()
   }
 }

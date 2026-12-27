@@ -1,16 +1,28 @@
 #!/bin/bash
-# The bar widget in a real Quickshell, against a stand-in tray icon.
+# The bar widget's unread dot in a real Quickshell, against a stand-in tray
+# icon, on a headless compositor: test/plugin <outdir> [theme dir]
 [[ -n ${B:-} ]] || NO_TRAY_HOST=1 exec "$(dirname "$0")/isolated" "$(readlink -f "$0")" "$@"
-OUT=${1:-/tmp}; shell=/usr/share/omarchy/shell
+OUT=${1:-/tmp}; shell=/usr/share/omarchy/shell; fail=0
+[[ -z ${2:-} ]] || cp -rL "$2/." "$XDG_STATE_HOME/omarchy/current/theme/"
+check() { if [[ $2 == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; fail=1; fi; }
 mkdir "$B/shell"; for d in Commons Ui; do cp -r "$shell/$d" "$B/shell/"; done
-mkdir "$B/shell/plugin"; cp "$HERE"/../{*.qml,*.js,manifest.json,install} "$B/shell/plugin/"; cp "$HERE/plugin-shell.qml" "$B/shell/shell.qml"
-QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software OMARCHY_PATH=/usr/share/omarchy quickshell -p "$B/shell" >"$B/log" 2>&1 & sleep 2.5
-python3 "$HERE/fake-beeper-tray.py" & 
-shot() { import -window root "$OUT/plugin-$1.png"; }
-# Wait for each state rather than a fixed time, then look at it.
-for n in 0 3 12; do
-  for _ in $(seq 60); do grep STATE "$B/log" | tail -1 | grep -q "running=true unread=$n$" && break; sleep .1; done
-  sleep .3; shot "$n"
+mkdir -p "$B/shell/plugin" "$XDG_STATE_HOME/beeper-omarchy"; echo 1 >"$XDG_STATE_HOME/beeper-omarchy/installed"
+cp "$HERE"/../{*.qml,*.js,manifest.json,install} "$B/shell/plugin/"; cp "$HERE/plugin-shell.qml" "$B/shell/shell.qml"
+printf 'output * resolution 400x200\ndefault_border none\n' >"$B/sway"
+WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c "$B/sway" >"$B/sway.log" 2>&1 & sway=$!
+for _ in {1..50}; do [[ -S $XDG_RUNTIME_DIR/wayland-1 ]] && break; sleep .1; done
+export WAYLAND_DISPLAY=wayland-1 QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software OMARCHY_PATH=/usr/share/omarchy
+quickshell -p "$B/shell" >"$B/log" 2>&1 & qs=$!
+state() { grep -o 'STATE.*' "$B/log" | tail -1; }
+for _ in {1..60}; do busctl --user list 2>/dev/null | grep -q StatusNotifierWatcher && break; sleep .1; done
+for _ in {1..40}; do [[ -n $(state) ]] && break; sleep .1; done
+check "no Beeper, no dot" "$(state)" "STATE running=false unread=0 dot=false"
+/usr/bin/python3 "$HERE/fake-beeper-tray.py" & tray=$!
+for want in "0 dot=false" "3 dot=true" "12 dot=true"; do
+  for _ in {1..60}; do [[ $(state) == "STATE running=true unread=$want" ]] && break; sleep .1; done
+  check "unread: ${want% *}" "$(state)" "STATE running=true unread=$want"; sleep .2; grim "$OUT/plugin-${want% *}.png"
 done
-sleep 4; grep -E 'STATE|ERROR|WARN.*plugin' "$B/log" | sed 's/.*STATE/STATE/' | uniq
-kill %1 2>/dev/null
+kill $tray 2>/dev/null; for _ in {1..40}; do [[ $(state) == *running=false* ]] && break; sleep .1; done
+check "Beeper quit: the dot goes" "$(state)" "STATE running=false unread=0 dot=false"
+check "no warnings" "$(grep -E 'WARN|ERROR' "$B/log" | grep -vE 'outside of the config|qt.qpa|portal|yprland|YPRLAND|qtengine|No file name specified' | head -5)" ""
+kill $qs $sway 2>/dev/null; exit $fail
