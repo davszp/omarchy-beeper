@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # Install beeper-omarchy for this user, or undo that with --uninstall. Files are
-# symlinked to this folder, and edited files are backed up as <file>.bak.<epoch>.
-# Beeper itself is neither changed nor restarted.
+# symlinked to this folder. What was there before is kept in STATE, so that
+# uninstalling puts it back and leaves nothing behind.
 #
 #   ./install [--live-theming | --no-live-theming]   asks when neither is given
 #   ./install --uninstall
@@ -17,7 +17,9 @@ SHELL_JSON=$OMARCHY/shell.json
 PLUGIN=io.github.davszp.beeper
 BEEPER_CONFIG=$HOME/.config/BeeperTexts/config.json
 DESKTOP=$HOME/.local/share/applications/beeper.desktop
+STATE=$HOME/.local/state/beeper-omarchy
 CURRENT=$HOME/.local/state/omarchy/current/theme
+RUNTIME=${XDG_RUNTIME_DIR:-/run/user/$UID}
 REQUIRE='require("hypr.beeper")'
 
 LINKS=(
@@ -30,8 +32,24 @@ LINKS=(
   "hypr/beeper.lua $HYPR/beeper.lua"
 )
 
-backup() {
-  cp -p "$1" "$1.bak.$(date +%s)"
+# mkdir -p that remembers which folders are new.
+make_dir() {
+  local dir=$1 new=()
+  while [[ ! -d $dir ]]; do
+    new=("$dir" "${new[@]}")
+    dir=${dir%/*}
+  done
+  (( ${#new[@]} )) || return 0
+  mkdir -p "$1" "$STATE"
+  printf '%s\n' "${new[@]}" >>"$STATE/folders"
+}
+
+# Keeps a file as it was before the first install.
+keep_original() {
+  local copy=$STATE/original$1
+  [[ -e $1 && ! -e $copy ]] || return 0
+  mkdir -p "${copy%/*}"
+  cp -pP "$1" "$copy"
 }
 
 # jq edit that keeps the file's mode and skips it when nothing changes.
@@ -42,10 +60,18 @@ edit_json() {
   tmp=$(mktemp)
   jq "$@" "$file" >"$tmp"
   if [[ $(jq -S . "$file") != "$(jq -S . "$tmp")" ]]; then
-    backup "$file"
+    keep_original "$file"
     cat "$tmp" >"$file"
   fi
   rm "$tmp"
+}
+
+# With our edit taken out, a file that says the same as the original gets its
+# exact bytes back. If the user changed more since, those changes stay.
+restore_json() {
+  local file=$1 copy=$STATE/original$1
+  [[ -f $file && -f $copy ]] || return 0
+  [[ $(jq -S . "$file") != "$(jq -S . "$copy")" ]] || cat "$copy" >"$file"
 }
 
 # Saving a Hyprland file reloads the whole config, which can clear a keyboard's
@@ -67,16 +93,44 @@ hyprland_edit() {
 add_require() {
   ln -sfn "$HERE/hypr/beeper.lua" "$HYPR/beeper.lua"
   grep -qxF "$REQUIRE" "$HYPR/hyprland.lua" && return
-  backup "$HYPR/hyprland.lua"
+  keep_original "$HYPR/hyprland.lua"
   printf '\n%s\n' "$REQUIRE" >>"$HYPR/hyprland.lua"
 }
 
+# Takes out the line and the empty one added above it.
 drop_require() {
-  if grep -qxF "$REQUIRE" "$HYPR/hyprland.lua"; then
-    backup "$HYPR/hyprland.lua"
-    sed -i "\|^$REQUIRE\$|d" "$HYPR/hyprland.lua"
+  local file=$HYPR/hyprland.lua tmp
+  if grep -qxF "$REQUIRE" "$file"; then
+    tmp=$(mktemp)
+    awk -v ours="$REQUIRE" '
+      $0 == ours { if (held && blank == "") held = 0; next }
+      { if (held) print blank; blank = $0; held = 1 }
+      END { if (held) print blank }
+    ' "$file" >"$tmp"
+    # The original may end without a newline: then it is this very file.
+    if [[ -f $STATE/original$file && $(<"$STATE/original$file") == "$(<"$tmp")" ]]; then
+      cat "$STATE/original$file" >"$file"
+    else
+      cat "$tmp" >"$file"
+    fi
+    rm "$tmp"
   fi
   rm -f "$HYPR/beeper.lua"
+}
+
+# Beeper writes its settings when it quits, and its remote control ends then
+# too. Only a Beeper of this home folder, so a test never ends the real one.
+quit_beeper() {
+  local pid
+  pid=$(pgrep -u "$UID" -xo beepertexts) || return 0
+  [[ $(readlink "/proc/$pid/fd/"* 2>/dev/null) == *"$HOME/.config/BeeperTexts/"* ]] || return 0
+  "$HERE/bin/beeper-omarchy" quit
+  for _ in {1..150}; do
+    kill -0 "$pid" 2>/dev/null || return 0
+    sleep 0.1
+  done
+  echo "Beeper did not quit. Close it and run this again." >&2
+  return 1
 }
 
 # Sixth on the right, where Beeper's button has always been.
@@ -144,26 +198,55 @@ case "${1:-}" in
 esac
 
 if [[ ${1:-} == "--uninstall" ]]; then
+  quit_beeper
+  if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    systemctl --user disable --now beeper-omarchy.path 2>/dev/null || true
+    systemctl --user stop beeper-omarchy.service 2>/dev/null || true
+    systemctl --user reset-failed beeper-omarchy.path beeper-omarchy.service 2>/dev/null || true
+  fi
+
   hyprland_edit drop_require
-  [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || systemctl --user disable --now beeper-omarchy.path
+  remove_from_bar
+  restore_json "$SHELL_JSON"
+  before=$(jq -c .launch_app_minimized "$STATE/original$BEEPER_CONFIG" 2>/dev/null) || before=null
+  edit_json "$BEEPER_CONFIG" --argjson before "${before:-null}" \
+    'if $before == null then del(.launch_app_minimized) else .launch_app_minimized = $before end'
+  restore_json "$BEEPER_CONFIG"
+
   for link in "${LINKS[@]}"; do
     target=${link#* }
-    [[ -L $target ]] && rm "$target"
+    [[ -L $target && $(readlink "$target") == "$HERE"/* ]] && rm "$target"
   done
-  remove_from_bar
-  edit_json "$BEEPER_CONFIG" 'del(.launch_app_minimized)'
-  rm -f "$DESKTOP" "$CURRENT/beeper.css"
+  grep -qs "^Exec=$HOME/.local/bin/beeper-omarchy" "$DESKTOP" && rm "$DESKTOP"
   css=$HOME/.config/BeeperTexts/custom.css
   [[ -f $css ]] && head -n1 "$css" | grep -q beeper-omarchy && rm "$css"
-  echo "Removed. Restart Beeper to get its own look back."
+  rm -f "$CURRENT/beeper.css" "$RUNTIME"/beeper-omarchy.{live,lock,tray}
+
+  # Files of the user's own that ours took the place of.
+  for target in "${LINKS[@]#* }" "$DESKTOP" "$css"; do
+    [[ -e $STATE/original$target && ! -e $target && ! -L $target ]] && cp -pP "$STATE/original$target" "$target"
+  done
+  if [[ -f $STATE/folders ]]; then
+    while read -r dir; do rmdir "$dir" 2>/dev/null || true; done < <(sort -ur "$STATE/folders")
+  fi
+  rm -rf "$STATE"
+
+  if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    systemctl --user daemon-reload
+    hyprctl eval "$(sed -n 's/no_anim = true/no_anim = false/; /^o.window/p' "$HERE/hypr/beeper.lua")" >/dev/null
+    omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
+  fi
+  echo "Removed, and everything it changed is as it was. Beeper is closed: open it as usual."
+  echo "Only this folder is left, delete it if you like: $HERE"
   exit 0
 fi
 
+mkdir -p "$STATE"
 for link in "${LINKS[@]}"; do
   target=${link#* }
   [[ $target == "$HYPR"/* ]] && continue
-  mkdir -p "${target%/*}"
-  [[ ! -e $target || -L $target ]] || backup "$target"
+  make_dir "${target%/*}"
+  [[ -L $target && $(readlink "$target") == "$HERE"/* ]] || keep_original "$target"
   ln -sfn "$HERE/${link%% *}" "$target"
 done
 
@@ -175,7 +258,8 @@ edit_json "$SHELL_JSON" --arg id "$PLUGIN" --argjson live "$LIVE" '(.bar.layout[
 edit_json "$BEEPER_CONFIG" '.launch_app_minimized = true'
 
 # App launcher and beeper:// links.
-mkdir -p "${DESKTOP%/*}"
+make_dir "${DESKTOP%/*}"
+grep -qs "^Exec=$HOME/.local/bin/beeper-omarchy" "$DESKTOP" || keep_original "$DESKTOP"
 sed "s|^Exec=.*|Exec=$HOME/.local/bin/beeper-omarchy open %U|" /usr/share/applications/beeper.desktop >"$DESKTOP"
 
 hyprland_edit add_require

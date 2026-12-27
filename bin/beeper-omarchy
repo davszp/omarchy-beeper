@@ -207,11 +207,13 @@ CSS
 
 # custom.css is what Beeper loads at startup, so the next start is themed too.
 save_css() {
-  local css=$1 tmp
+  local css=$1 tmp original=$HOME/.local/state/beeper-omarchy/original$CUSTOM_CSS
 
   mkdir -p "${CUSTOM_CSS%/*}"
   if [[ -s $CUSTOM_CSS && $(head -n1 "$CUSTOM_CSS") != "$MARK" ]]; then
-    mv "$CUSTOM_CSS" "$CUSTOM_CSS.bak.$(date +%s)"
+    # The user's own. Uninstalling puts it back.
+    mkdir -p "${original%/*}"
+    mv "$CUSTOM_CSS" "$original"
   fi
   tmp=$(mktemp "$CUSTOM_CSS.XXXXXX")
   printf '%s\n' "$css" >"$tmp"

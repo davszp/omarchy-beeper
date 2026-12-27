@@ -72,7 +72,7 @@ quit Beeper and open it again: a running Beeper keeps the remote control until i
 
     ./install                 # asks about live theming; run it again to change your mind
     ./install --live-theming  # or --no-live-theming, without asking
-    ./install --uninstall
+    ./install --uninstall     # closes Beeper and puts everything back as it was
     beeper-omarchy status
 
 ## Test
@@ -80,6 +80,7 @@ quit Beeper and open it again: a running Beeper keeps the remote control until i
     mkdir -p /tmp/b/css
     test/render ~/.local/state/omarchy/current/theme /tmp/b/css/name.css
     test/plugin /tmp/b        # the bar widget, against a stand-in tray icon
+    test/uninstall            # install and uninstall in throwaway homes, compared byte for byte
     test/panel /tmp/b         # its settings panel, in a headless sway
     test/run /tmp/b           # throwaway Beeper on a virtual screen, themes named in test/run
     test/live-off /tmp/b      # the same without live theming
