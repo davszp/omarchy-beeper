@@ -1,0 +1,11 @@
+#!/bin/bash
+# The bar widget in a real Quickshell, against a stand-in tray icon.
+[[ -n ${B:-} ]] || NO_TRAY_HOST=1 exec "$(dirname "$0")/isolated" "$(readlink -f "$0")" "$@"
+OUT=${1:-/tmp}; shell=/usr/share/omarchy/shell
+mkdir "$B/shell"; for d in Commons Ui; do cp -r "$shell/$d" "$B/shell/"; done
+cp -r "$HERE/../plugin" "$B/shell/plugin"; cp "$HERE/plugin-shell.qml" "$B/shell/shell.qml"
+QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software OMARCHY_PATH=/usr/share/omarchy quickshell -p "$B/shell" >"$B/log" 2>&1 & sleep 2.5
+python3 "$HERE/fake-beeper-tray.py" & 
+sleep .9; import -window root -crop 300x120+0+0 +repage "$OUT/plugin-0.png"; sleep 1.5; import -window root "$OUT/plugin-3.png"
+sleep 5; grep -E 'STATE|ERROR|WARN.*plugin' "$B/log" | sed 's/.*STATE/STATE/' | uniq
+kill %1 2>/dev/null

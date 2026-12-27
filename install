@@ -1,0 +1,141 @@
+#!/bin/bash
+
+# Install beeper-omarchy for this user, or undo that with --uninstall. Files are
+# symlinked to this folder, and edited files are backed up as <file>.bak.<epoch>.
+# Beeper itself is neither changed nor restarted.
+
+set -euo pipefail
+
+HERE=$(dirname "$(readlink -f "$0")")
+OMARCHY=$HOME/.config/omarchy
+HYPR=$HOME/.config/hypr
+SHELL_JSON=$OMARCHY/shell.json
+OLD_SCRIPTS=$OMARCHY/bar/scripts
+PLUGIN=io.github.davszp.beeper
+BEEPER_CONFIG=$HOME/.config/BeeperTexts/config.json
+SAVED=$HOME/.local/state/beeper-omarchy/old-button
+DESKTOP=$HOME/.local/share/applications/beeper.desktop
+CURRENT=$HOME/.local/state/omarchy/current/theme
+REQUIRE='require("hypr.beeper")'
+
+LINKS=(
+  "bin/beeper-omarchy $HOME/.local/bin/beeper-omarchy"
+  "themed/beeper.css.tpl $OMARCHY/themed/beeper.css.tpl"
+  "hooks/theme-set $OMARCHY/hooks/theme-set.d/beeper"
+  "hooks/font-set $OMARCHY/hooks/font-set.d/beeper"
+  "plugin $OMARCHY/plugins/$PLUGIN"
+  "hypr/beeper.lua $HYPR/beeper.lua"
+)
+
+backup() {
+  cp -p "$1" "$1.bak.$(date +%s)"
+}
+
+# jq edit that keeps the file's mode and skips it when nothing changes.
+edit_json() {
+  local file=$1 tmp
+  shift
+  [[ -f $file ]] || return 0
+  tmp=$(mktemp)
+  jq "$@" "$file" >"$tmp"
+  if [[ $(jq -S . "$file") != "$(jq -S . "$tmp")" ]]; then
+    backup "$file"
+    cat "$tmp" >"$file"
+  fi
+  rm "$tmp"
+}
+
+# Saving a Hyprland file reloads the whole config, which can clear a keyboard's
+# Num Lock. Hold that off and apply the rule by itself instead.
+hyprland_edit() {
+  local live=false reload=0
+  if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    live=true
+    reload=$(hyprctl -j getoption misc:disable_autoreload | jq -r '.int // (if .bool then 1 else 0 end)')
+    hyprctl eval 'hl.config({ misc = { disable_autoreload = true } })' >/dev/null
+  fi
+  "$@"
+  if $live; then
+    sleep 1
+    (( reload )) || hyprctl eval 'hl.config({ misc = { disable_autoreload = false } })' >/dev/null
+  fi
+}
+
+add_require() {
+  ln -sfn "$HERE/hypr/beeper.lua" "$HYPR/beeper.lua"
+  grep -qxF "$REQUIRE" "$HYPR/hyprland.lua" && return
+  backup "$HYPR/hyprland.lua"
+  printf '\n%s\n' "$REQUIRE" >>"$HYPR/hyprland.lua"
+}
+
+drop_require() {
+  if grep -qxF "$REQUIRE" "$HYPR/hyprland.lua"; then
+    backup "$HYPR/hyprland.lua"
+    sed -i "\|^$REQUIRE\$|d" "$HYPR/hyprland.lua"
+  fi
+  rm -f "$HYPR/beeper.lua"
+}
+
+# The old button was a generic command entry with the id "beeper". The plugin
+# takes its place in the bar, and its entry and scripts are kept for --uninstall.
+retire_old_button() {
+  local old
+  old=$(jq -c 'first(.. | objects | select(.id? == "beeper" and .type? == "command")) // empty' "$SHELL_JSON")
+  if [[ -n $old ]]; then
+    mkdir -p "$SAVED"
+    echo "$old" >"$SAVED/button.json"
+    for script in beeper beeper-menu; do
+      [[ ! -f $OLD_SCRIPTS/$script ]] || mv "$OLD_SCRIPTS/$script" "$SAVED/"
+    done
+    edit_json "$SHELL_JSON" --arg id "$PLUGIN" '(.. | objects | select(.id? == "beeper" and .type? == "command")) |= {id: $id}'
+  fi
+}
+
+restore_old_button() {
+  [[ -f $SAVED/button.json ]] || return 0
+  edit_json "$SHELL_JSON" --arg id "$PLUGIN" --slurpfile old "$SAVED/button.json" '(.. | objects | select(.id? == $id)) |= $old[0]'
+  for script in beeper beeper-menu; do
+    [[ ! -f $SAVED/$script ]] || mv "$SAVED/$script" "$OLD_SCRIPTS/"
+  done
+  rm -r "$SAVED"
+}
+
+if [[ ${1:-} == "--uninstall" ]]; then
+  hyprland_edit drop_require
+  for link in "${LINKS[@]}"; do
+    target=${link#* }
+    [[ -L $target ]] && rm "$target"
+  done
+  restore_old_button
+  edit_json "$BEEPER_CONFIG" 'del(.launch_app_minimized)'
+  rm -f "$DESKTOP" "$CURRENT/beeper.css"
+  css=$HOME/.config/BeeperTexts/custom.css
+  [[ -f $css ]] && head -n1 "$css" | grep -q beeper-omarchy && rm "$css"
+  echo "Removed. Restart Beeper to get its own look back."
+  exit 0
+fi
+
+for link in "${LINKS[@]}"; do
+  target=${link#* }
+  [[ $target == "$HYPR"/* ]] && continue
+  mkdir -p "${target%/*}"
+  [[ ! -e $target || -L $target ]] || backup "$target"
+  ln -sfn "$HERE/${link%% *}" "$target"
+done
+
+# Omarchy renders the template at the next theme switch; do the current theme now.
+"$HERE/test/render" "$CURRENT" "$CURRENT/beeper.css"
+
+retire_old_button
+edit_json "$BEEPER_CONFIG" '.launch_app_minimized = true'
+
+# App launcher and beeper:// links.
+mkdir -p "${DESKTOP%/*}"
+sed "s|^Exec=.*|Exec=$HOME/.local/bin/beeper-omarchy open %U|" /usr/share/applications/beeper.desktop >"$DESKTOP"
+
+hyprland_edit add_require
+if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+  hyprctl eval "$(grep '^o.window' "$HERE/hypr/beeper.lua")"
+fi
+
+echo "Installed. Quit Beeper and open it once from the bar to turn on live theming."

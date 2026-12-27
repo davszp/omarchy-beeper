@@ -1,0 +1,25 @@
+#!/bin/bash
+# Run a script against a throwaway Beeper: empty profile, no network, private
+# D-Bus and process list, virtual screen. test/isolated <script> [args...]
+here=$(dirname "$(readlink -f "$0")")
+if [[ ${1:-} != "--inside" ]]; then
+  exec env -u WAYLAND_DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE timeout -k 5 "${LIMIT:-60}" \
+    xvfb-run -n "$((100 + $$ % 800))" -s "-screen 0 1920x1200x24" unshare -r -n --pid --fork --mount-proc "$here/isolated" --inside "$@"
+fi
+shift
+ip link set lo up
+B=$(mktemp -d); export B HERE=$here PATH=$here/../bin:$PATH
+export HOME=$B/home XDG_RUNTIME_DIR=$B/run XDG_CONFIG_HOME=$B/home/.config XDG_STATE_HOME=$B/home/.local/state XDG_DATA_HOME=$B/home/.local/share XDG_CACHE_HOME=$B/home/.cache
+export XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 DBUS_SESSION_BUS_ADDRESS=unix:path=$B/run/bus BEEPER_FLAGS=--ozone-platform=x11
+mkdir -p "$XDG_CONFIG_HOME/BeeperTexts" "$XDG_STATE_HOME/omarchy/current/theme" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"; mkdir -m 700 "$B/run"
+cat >"$B/bus.conf" <<X
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><type>session</type><listen>$DBUS_SESSION_BUS_ADDRESS</listen><auth>EXTERNAL</auth>
+<policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>
+X
+dbus-daemon --config-file="$B/bus.conf" --nofork & sleep .3
+[[ -n ${NO_TRAY_HOST:-} ]] || { /usr/bin/python3 "$here/tray-host.py" & sleep .4; }
+"$@"; code=$?
+beeper-omarchy quit; sleep 1
+rm -rf "$B"
+exit $code

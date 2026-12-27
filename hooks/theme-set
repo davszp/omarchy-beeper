@@ -1,0 +1,3 @@
+#!/bin/bash
+# Retint a running Beeper. ~/.config/omarchy/hooks/theme-set.d/beeper
+exec ~/.local/bin/beeper-omarchy sync

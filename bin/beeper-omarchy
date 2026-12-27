@@ -1,0 +1,285 @@
+#!/bin/bash
+
+# omarchy:summary=Open Beeper instantly and keep it on the current Omarchy theme and font
+# omarchy:args=<open [url]|start|quit|menu|sync [font]|status>
+
+# open [url]   focus the window, show it if hidden, or start Beeper
+# start        start Beeper if it is not running (login)
+# quit         quit Beeper
+# menu         choose between the two, for the bar icon's right click
+# sync [font]  apply the current Omarchy theme and font, live
+# status       what is running, and whether live theming is available
+#
+# Nothing here keeps running. Beeper is started with Chromium's debugging pipe
+# (--remote-debugging-pipe, no TCP port) on fds 3 and 4, and `sync` borrows
+# them through /proc for a moment.
+
+set -uo pipefail
+
+RUNTIME=${XDG_RUNTIME_DIR:-/run/user/$UID}
+THEME_CSS=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/theme/beeper.css
+CUSTOM_CSS=${XDG_CONFIG_HOME:-$HOME/.config}/BeeperTexts/custom.css
+TRAY_CACHE=$RUNTIME/beeper-omarchy.tray
+MARK="/* beeper-omarchy: generated, edits are overwritten */"
+
+# The oldest is the main process; the rest are Chromium's children.
+beeper_pid() {
+  pgrep -u "$UID" -xo beepertexts
+}
+
+in_hyprland() {
+  [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]
+}
+
+window_address() {
+  in_hyprland || return 0
+  hyprctl clients -j 2>/dev/null | jq -r --argjson pid "$1" 'first(.[] | select(.pid == $pid and .mapped) | .address) // empty'
+}
+
+# Prints Beeper's tray icon as "<bus name> <path>". Cached, since finding it
+# costs a D-Bus call per icon.
+tray_item() {
+  local pid=$1 owner item name path
+
+  if read -r owner name path 2>/dev/null <"$TRAY_CACHE" && [[ $owner == "$pid" ]]; then
+    echo "$name $path"
+    return
+  fi
+
+  while read -r item; do
+    name=${item%%/*}
+    path=/${item#*/}
+    [[ $item == */* ]] || path=/StatusNotifierItem
+    owner=$(busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s "$name" 2>/dev/null)
+    if [[ $owner == "u $pid" ]]; then
+      echo "$pid $name $path" >"$TRAY_CACHE"
+      echo "$name $path"
+      return
+    fi
+  done < <(busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems 2>/dev/null | grep -o '"[^"]*"' | tr -d '"')
+
+  return 1
+}
+
+# What a click on the tray icon does. Only for a hidden window: on a focused
+# one, that click opens the icon's menu.
+show_window() {
+  local item
+
+  # Beeper recreates its icon now and then, under a new name: look again once.
+  for _ in 1 2; do
+    item=$(tray_item "$1") || return 1
+    # shellcheck disable=SC2086 # name and path are two arguments
+    busctl --user --timeout=3 call $item org.kde.StatusNotifierItem Activate ii 0 0 >/dev/null 2>&1 && return
+    rm -f "$TRAY_CACHE"
+  done
+  return 1
+}
+
+corner_radius() {
+  local radius=""
+
+  in_hyprland && radius=$(hyprctl -j getoption decoration:rounding 2>/dev/null | jq -r '.int // empty' 2>/dev/null)
+  [[ $radius =~ ^[0-9]+$ ]] || radius=0
+  echo "$radius"
+}
+
+# The template Omarchy rendered, with the font and corners in front.
+build_css() {
+  local font=${1:-} radius
+
+  [[ -f $THEME_CSS ]] || return 1
+  # A theme without one of the colors leaves its placeholder unresolved. Keep
+  # the previous colors rather than apply half a theme.
+  if grep -qF '{{' "$THEME_CSS"; then
+    echo "Skipping Beeper theme: the generated theme has unresolved colors." >&2
+    return 1
+  fi
+
+  [[ -n $font ]] || font=$(omarchy-font-current)
+  font=${font//[\"\\<>\{\}\;]/}
+  radius=$(corner_radius)
+
+  echo "$MARK"
+  echo ":root { --omarchy-font: \"${font:-monospace}\"; --omarchy-radius: ${radius}px; }"
+  if (( radius == 0 )); then
+    # Avatars, status dots, spinners, badges and switches stay round.
+    echo '*:not([class*="vatar"], [class*="vatar"] *, [class*="ot" i][class*="module__"], [class*="pinner"], [class*="Toggle-module"], [class*="adge"]) { border-radius: 0 !important; }'
+  fi
+  cat "$THEME_CSS"
+}
+
+# custom.css is what Beeper loads at startup, so the next start is themed too.
+save_css() {
+  local css=$1 tmp
+
+  mkdir -p "${CUSTOM_CSS%/*}"
+  if [[ -s $CUSTOM_CSS && $(head -n1 "$CUSTOM_CSS") != "$MARK" ]]; then
+    mv "$CUSTOM_CSS" "$CUSTOM_CSS.bak.$(date +%s)"
+  fi
+  tmp=$(mktemp "$CUSTOM_CSS.XXXXXX")
+  printf '%s\n' "$css" >"$tmp"
+  mv "$tmp" "$CUSTOM_CSS"
+}
+
+# Chromium's DevTools protocol: JSON messages that end in a NUL.
+pipe_open() {
+  local fd
+
+  for fd in 3 4; do
+    [[ $(readlink "/proc/$1/fd/$fd") == pipe:* ]] || return 1
+  done
+  grep -qa -- --remote-debugging-pipe "/proc/$1/cmdline" || return 1
+  exec {PIPE_IN}>"/proc/$1/fd/3" {PIPE_OUT}<"/proc/$1/fd/4"
+  PIPE_ID=$((RANDOM * 32768 + RANDOM))
+}
+
+# pipe_call <method> [params] [session]: leaves the result in REPLY.
+pipe_call() {
+  local message result
+
+  (( ++PIPE_ID ))
+  message=$(jq -nc --argjson id "$PIPE_ID" --arg method "$1" --argjson params "${2:-"{}"}" --arg session "${3:-}" \
+    '{$id, $method, $params} + if $session == "" then {} else {sessionId: $session} end')
+  printf '%s\0' "$message" >&"$PIPE_IN"
+
+  # Events, and leftovers of a run that was cut short, are skipped.
+  while IFS= read -r -d '' -t 3 -u "$PIPE_OUT" message; do
+    result=$(jq -c --argjson id "$PIPE_ID" 'select(.id == $id) | .result // "failed"' <<<"$message" 2>/dev/null)
+    [[ -n $result ]] || continue
+    REPLY=$result
+    [[ $result != '"failed"' ]]
+    return
+  done
+  return 1
+}
+
+# Fills the <style id="custom-css"> that Beeper's own "Reload CSS" fills, in
+# each of Beeper's own windows and never in a web page.
+apply_live() {
+  local pid=$1 css=$2 params target session applied=1
+
+  pipe_open "$pid" || return 1
+  params=$(jq -nc --arg css "$css" '{expression: "(() => { let e = document.getElementById(\"custom-css\"); if (!e) { e = document.createElement(\"style\"); e.id = \"custom-css\"; document.head.append(e) } e.textContent = \($css | tojson) })()"}')
+
+  if pipe_call Target.getTargets; then
+    while read -r target; do
+      pipe_call Target.attachToTarget "{\"targetId\":\"$target\",\"flatten\":true}" || continue
+      session=$(jq -r .sessionId <<<"$REPLY")
+      pipe_call Runtime.evaluate "$params" "$session" && applied=0
+      pipe_call Target.detachFromTarget "{\"sessionId\":\"$session\"}"
+    done < <(jq -r '.targetInfos[] | select(.type == "page" and (.url | startswith("file:///opt/beeper/") or startswith("about:blank"))) | .targetId' <<<"$REPLY")
+  fi
+
+  exec {PIPE_IN}>&- {PIPE_OUT}<&-
+  return $applied
+}
+
+sync_theme() {
+  local css pid lock
+
+  # One at a time, reading the theme inside the lock, so the last run always
+  # applies the newest theme.
+  exec {lock}>"$RUNTIME/beeper-omarchy.lock"
+  flock "$lock"
+
+  css=$(build_css "${1:-}") || return 0
+  save_css "$css"
+  pid=$(beeper_pid) || return 0
+  if ! apply_live "$pid" "$css"; then
+    echo "Saved, but this Beeper cannot be themed live. Restart it once." >&2
+    return 1
+  fi
+}
+
+# Becomes Beeper. Opening a pipe for reading and writing gives Beeper both ends
+# of it: it quits when that pipe closes, and now nothing else can close it.
+exec_beeper() {
+  local css
+
+  css=$(build_css) && save_css "$css"
+  exec 3<> <(:) 4<> <(:)
+  # shellcheck disable=SC2086 # flags are a list
+  exec beeper --no-sandbox --remote-debugging-pipe ${BEEPER_FLAGS:-} "$@"
+}
+
+start_beeper() {
+  local self wrap=()
+
+  self=$(readlink -f "$0")
+  in_hyprland && wrap=(uwsm-app --)
+  setsid "${wrap[@]}" "$self" exec "$@" </dev/null >/dev/null 2>&1 &
+}
+
+open_beeper() {
+  local pid address
+
+  if pid=$(beeper_pid); then
+    # A beeper:// link: Beeper's own hand-over delivers it.
+    (( $# == 0 )) || exec beeper --no-sandbox "$@"
+
+    address=$(window_address "$pid")
+    if [[ -n $address ]]; then
+      hyprctl dispatch "hl.dsp.focus({ window = \"address:$address\" })" >/dev/null
+    elif ! show_window "$pid"; then
+      exec beeper --no-sandbox # no tray icon: the slow way still works
+    fi
+    return
+  fi
+
+  # Beeper may be set to start hidden, so ask for the window once it is up.
+  start_beeper "$@"
+  for _ in {1..150}; do
+    sleep 0.1
+    pid=$(beeper_pid) || continue
+    [[ -z $(window_address "$pid") ]] || return 0
+    show_window "$pid" && return 0
+  done
+  return 1
+}
+
+# Only the main process: Beeper crashes when its children are killed with it.
+quit_beeper() {
+  local pid
+
+  pid=$(beeper_pid) && kill "$pid"
+}
+
+show_menu() {
+  local choice
+
+  choice=$(omarchy-menu-select Beeper $'\U000F0361\tOpen' $'\U000F0425\tQuit' -- --width 300) || return 0
+  case "$choice" in
+    *Open) open_beeper ;;
+    *Quit) quit_beeper ;;
+  esac
+}
+
+show_status() {
+  local pid
+
+  if ! pid=$(beeper_pid); then
+    echo "Beeper is not running"
+    return 1
+  fi
+  echo "Beeper is running (pid $pid)"
+  if pipe_open "$pid" && pipe_call Browser.getVersion; then echo "Live theming: on"; else echo "Live theming: off"; fi
+  if tray_item "$pid" >/dev/null; then echo "Fast opening: on"; else echo "Fast opening: off (no tray icon)"; fi
+}
+
+command=${1:-open}
+(( $# == 0 )) || shift
+
+case "$command" in
+  open) open_beeper "$@" ;;
+  start) beeper_pid >/dev/null || start_beeper ;;
+  quit) quit_beeper ;;
+  menu) show_menu ;;
+  sync) sync_theme "$@" ;;
+  exec) exec_beeper "$@" ;;
+  status) show_status ;;
+  *)
+    echo "Usage: beeper-omarchy <open [url]|start|quit|menu|sync [font]|status>" >&2
+    exit 1
+    ;;
+esac

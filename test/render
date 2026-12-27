@@ -1,0 +1,11 @@
+#!/bin/bash
+# Render the template for a theme with Omarchy's own renderer, in a throwaway
+# HOME: test/render <theme dir> <output.css>
+set -e
+here=$(dirname "$(dirname "$(readlink -f "$0")")")
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/.config/omarchy/themed" "$tmp/.local/state/omarchy/current/next-theme"
+cp "$here/themed/beeper.css.tpl" "$tmp/.config/omarchy/themed/"
+cp "$1/colors.toml" "$tmp/.local/state/omarchy/current/next-theme/"
+OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy} HOME=$tmp omarchy-theme-set-templates >/dev/null 2>&1 || true
+cp "$tmp/.local/state/omarchy/current/next-theme/beeper.css" "$2"

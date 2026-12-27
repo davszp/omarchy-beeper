@@ -1,0 +1,32 @@
+#!/bin/bash
+# The whole path against a throwaway Beeper: start hidden, open, retint, font.
+[[ -n ${B:-} ]] || exec "$(dirname "$0")/isolated" "$(readlink -f "$0")" "$@"
+OUT=${1:-/tmp}; fail=0
+theme() { cp "$CSS/$1.css" "$XDG_STATE_HOME/omarchy/current/theme/beeper.css"; }
+visible() { xdotool search --onlyvisible --name '^Beeper$' 2>/dev/null | head -1; }
+wait_for() { for _ in $(seq 400); do [[ -n $(visible) ]] && return; sleep .005; done; return 1; }
+ms() { echo $(( ($(date +%s%N) - $1) / 1000000 )); }
+check() { if [[ $2 == "$3" ]]; then echo "ok   $1 ($2)"; else echo "FAIL $1: got '$2', want '$3'"; fail=1; fi; }
+CSS=$OUT/css
+echo '{"launch_app_minimized": true}' >"$XDG_CONFIG_HOME/BeeperTexts/config.json"
+theme old-bone
+beeper-omarchy start; sleep 6
+check "starts hidden" "$(visible)" ""
+beeper-omarchy status
+for i in 1 2 3 4 5 6; do
+  check "hidden before open $i" "$(visible)" ""
+  t=$(date +%s%N); beeper-omarchy open; wait_for && echo "open $(ms "$t") ms"
+  sleep .4
+  read -r _ name _ <"$XDG_RUNTIME_DIR/beeper-omarchy.tray"
+  kill -0 "$(pgrep -xo beepertexts)" || { echo "FAIL Beeper is gone"; tail -n 15 "$XDG_CONFIG_HOME"/BeeperTexts/logs/browser/*; exit 1; }
+  (( i == 6 )) || { python3 "$HERE/hide.py" "$name" >/dev/null; sleep .5; }
+done
+for name in old-bone tokyo-night catppuccin-latte white retro-82 gruvbox; do
+  theme "$name"; t=$(date +%s%N); beeper-omarchy sync && echo "sync $name $(ms "$t") ms" || fail=1
+  sleep .3; import -window root -crop 330x620+560+300 +repage "$OUT/shot-$name.png"
+done
+beeper-omarchy sync "Liberation Mono"; sleep .3; import -window root -crop 330x620+560+300 +repage "$OUT/shot-font.png"
+check "custom.css saved" "$(head -c 21 "$XDG_CONFIG_HOME/BeeperTexts/custom.css")" "/* beeper-omarchy: ge"
+check "no debugging port" "$(ss -Hltn | grep -vc 23373)" 0
+check "one Beeper" "$(pgrep -xc beepertexts | awk '{print ($1>0)}')" 1
+exit $fail
