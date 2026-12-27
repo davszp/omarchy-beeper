@@ -26,7 +26,10 @@ var LIVE = "It turns on Chromium's remote control for Beeper, which could read c
   + "So it is locked to one small helper that only hands over the style file. README.md has the details."
 
 // The pages that ask something. A button is [label, what it does].
-function page(name, running) {
+// `exposed`: the system lets programs debug each other, see README.md.
+function page(name, running, exposed) {
+  var warning = exposed ? "\n\nWarning: this system lets programs take over each other (kernel.yama.ptrace_scope is 0), and with live theming "
+    + "that includes Beeper's remote control. README.md says how to close this." : ""
   var restart = running ? " Beeper restarts once." : ""
   return {
     missing: { title: "Beeper is not installed", text: "Install the package beeper-bin, then come back here.", buttons: [["Close", "close"]] },
@@ -34,10 +37,10 @@ function page(name, running) {
       title: "Set up Beeper for Omarchy",
       text: "Beeper will open instantly and follow your theme, font and font size. You can switch off each of them afterwards.\n\n"
         + "This starts Beeper hidden at login, and adds a line to hyprland.lua, a launcher entry and a small theme service. "
-        + "Uninstall puts everything back." + restart,
+        + "Uninstall puts everything back." + restart + warning,
       buttons: [["Set up", "setup"], ["Not now", "close"]]
     },
-    liveOn: { title: "Turn on live theming?", text: "Beeper then changes together with your theme. Without it, a new look shows when Beeper next starts.\n\n" + LIVE + restart,
+    liveOn: { title: "Turn on live theming?", text: "Beeper then changes together with your theme. Without it, a new look shows when Beeper next starts.\n\n" + LIVE + restart + warning,
       buttons: [["Turn on", "liveOn"], ["Cancel", "settings"]] },
     liveOff: { title: "Turn off live theming?", text: "The remote control is switched off. A new look then shows when Beeper next starts." + restart,
       buttons: [["Turn off", "liveOff"], ["Cancel", "settings"]] },

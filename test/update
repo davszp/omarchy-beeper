@@ -1,0 +1,39 @@
+#!/bin/bash
+# "omarchy plugin update" of a plugin that is set up, in a throwaway home: the new
+# version runs, choices stay, and uninstalling still leaves nothing behind.
+if [[ ${1:-} != "--inside" ]]; then
+  exec env -u HYPRLAND_INSTANCE_SIGNATURE -u XDG_STATE_HOME -u XDG_CONFIG_HOME -u WAYLAND_DISPLAY -u DISPLAY \
+    unshare -r -n --pid --fork --mount-proc "$(readlink -f "$0")" --inside
+fi
+here=$(dirname "$(dirname "$(readlink -f "$0")")"); id=io.github.davszp.omarchy-beeper; theme=$HOME/.local/state/omarchy/current/theme/colors.toml
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0; export HOME=$T/home XDG_RUNTIME_DIR=$T/home/run
+check() { if [[ $2 == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; fail=1; fi; }
+mkdir -p "$T"/{bin,up} "$HOME"/{run,.config/{omarchy/plugins,hypr,BeeperTexts},.local/state/omarchy/current/theme}
+cp "$theme" "$HOME/.local/state/omarchy/current/theme/"; json=$HOME/.config/omarchy/shell.json; echo '-- mine' >"$HOME/.config/hypr/hyprland.lua"; echo '{"b":2}' >"$HOME/.config/BeeperTexts/config.json"
+echo '{"bar":{"layout":{"right":[]}}}' >"$json"
+printf '#!/bin/bash\necho "$*" >>"%s/shell"\n' "$T" >"$T/bin/omarchy-shell"; chmod +x "$T/bin/omarchy-shell"; export PATH=$T/bin:$PATH
+snap() { (cd "$HOME" && find . -path './.config/omarchy/plugins/*' -prune -o -printf '%p %y %m %l ' \( -type f -exec sha256sum {} \; -o -printf '\n' \) | sort); }
+before=$(snap)
+
+git() { command git -c user.name=t -c user.email=t@t -c protocol.file.allow=always "$@"; }
+(cd "$here" && command git ls-files -co --exclude-standard -z | xargs -0 cp --parents -t "$T/up"); git -C "$T/up" init -q; git -C "$T/up" add -A; git -C "$T/up" commit -qm one
+P=$HOME/.config/omarchy/plugins/$id; git clone -q "$T/up" "$P"
+echo "{\"bar\":{\"layout\":{\"right\":[{\"id\":\"$id\",\"showUnreadDot\":false}]}}}" >"$json"
+"$P/install" --live-theming >/dev/null </dev/null || check "installs" no yes
+"$HOME/.local/bin/omarchy-beeper" sync; settings=$(<"$json")
+check "using it leaves the plugin's folder alone, or it could not be updated" "$(git -C "$P" status --short)" ""
+
+# The next version: another command, style and unit, and a setup that has to run again.
+sed -i '1a if [[ ${1:-} == two ]]; then echo two; exit; fi' "$T/up/bin/omarchy-beeper"; sed -i '$a /* two */' "$T/up/themed/beeper.css.tpl"; echo '# two' >>"$T/up/systemd/omarchy-beeper.service"
+sed -i 's/^SETUP=1 /SETUP=2 /' "$T/up/install"; git -C "$T/up" commit -qam two
+out=$(omarchy-plugin-update $id --yes 2>&1); check "updates" "$out" "Updated $id."
+check "and has the bar load it" "$(<"$T/shell")" "shell reloadPlugins"
+check "the new command runs" "$("$HOME/.local/bin/omarchy-beeper" two)" two
+check "with the new style and unit" "$(tail -n1 "$HOME/.config/omarchy/themed/beeper.css.tpl") $(tail -n1 "$HOME/.config/systemd/user/omarchy-beeper.service")" "/* two */ # two"
+check "settings stay" "$(<"$json")" "$settings"
+check "the setup is known to be the old one" "$(<"$HOME/.local/state/omarchy-beeper/installed")" 1
+"$P/install" --panel >/dev/null </dev/null; check "it runs again" "$(<"$HOME/.local/state/omarchy-beeper/installed") $(<"$XDG_RUNTIME_DIR/omarchy-beeper.setup")" "2 done"
+check "choices stay" "$(<"$json")" "$settings"
+"$P/install" --uninstall >/dev/null </dev/null; echo '{"bar":{"layout":{"right":[]}}}' >"$json"
+if diff <(echo "$before") <(snap); then echo "ok   uninstalling leaves nothing"; else echo "FAIL leftovers"; fail=1; fi
+exit $fail

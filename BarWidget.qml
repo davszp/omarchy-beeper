@@ -47,9 +47,11 @@ Panel {
   // "" is the settings; the others ask something, see Model.page.
   property string asked: ""
   readonly property string pageName: ready ? asked : launcher.text ? "setup" : "missing"
-  readonly property var page: Model.page(pageName, running)
+  readonly property var page: Model.page(pageName, running, /^(0|)$/.test(tracing.text.trim()))
   readonly property var buttons: page ? page.buttons : [["Open", "open"], ["Quit", "quit"], ["Uninstall", "askUninstall"]]
-  property bool liveChoice: false
+  // An update may ask for the setup again: then the choice made before counts.
+  property bool liveChoice: isOn("liveTheming")
+  property WatchedFile tracing: WatchedFile { path: "/proc/sys/kernel/yama/ptrace_scope" }
   onPageNameChanged: cursor = -1
 
   function act(name) {

@@ -25,7 +25,12 @@ for _ in $(seq 60); do grep -q 'UNREAD 3' "$B/log" && break; sleep .1; done
 check "unread seen" "$(grep -c 'UNREAD 3' "$B/log")" 1
 call $ID open >/dev/null; sleep .8
 key() { xdotool key --clearmodifiers "$@"; sleep .3; }
-check "asks to be set up first" "$(call test page)" setup; xdotool mousemove 5 690
+check "asks to be set up first" "$(call test page)" setup; scope=/proc/sys/kernel/yama/ptrace_scope
+echo 0 >"$B/scope"
+warns() { call test warns "$1" >/dev/null; sleep .3; call test warns ""; }
+check "a warning where programs may debug each other" "$(warns "$B/scope") $(warns "$B/nothing")" "true true"
+[[ $(<$scope) == 0 ]] || check "none on this system" "$(warns $scope)" false
+xdotool mousemove 5 690
 key Down; key Return; grim "$OUT/panel-setup.png"; key Down; key Return; check "the setup runs, with the choice" "$(cat "$B/commands") $(saved)" 'install --panel {"liveTheming":true}'
 echo working >"$status"; sleep .3; key Return; check "only once" "$(wc -l <"$B/commands")" 1; grim "$OUT/panel-working.png"
 echo "failed: no space" >"$status"; sleep .3; check "a failure is shown" "$(call test page)" setup; grim "$OUT/panel-failed.png"

@@ -55,6 +55,8 @@ PanelWindow {
     target: "test"
     function move(dx: int, dy: int): int { widget.moveCursor(dx, dy); return widget.cursor }
     function page(): string { return widget.pageName }
+    function warns(scope: string): bool { if (scope) widget.tracing.path = scope; return /Warning/.test(widget.page.text) }
+    function choice(): bool { return widget.liveChoice }
     function reset(): void { widget.settings = {}; widget.cursor = -1 }
     function enter(): void { widget.activateCursor() }
   }

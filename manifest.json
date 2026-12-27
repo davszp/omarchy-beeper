@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "author": "davszp",
   "license": "MIT",
-  "description": "Makes Beeper feel at home: opens instantly, follows the theme and font, shows unread messages in the bar, and answers messages from their notification.",
+  "description": "Unofficial. Makes Beeper feel at home: opens instantly, follows the theme and font, shows unread messages in the bar, and answers messages from their notification.",
   "kinds": [
     "bar-widget",
     "service"
