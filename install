@@ -103,14 +103,29 @@ ask_live_theming() {
   fi
   cat >&2 <<'TEXT'
 
-Live theming changes Beeper's colors and font the moment Omarchy's change.
+LIVE THEMING
 
-It needs a control channel into the running Beeper. Any program running as you
-could use it too, to read your chats or send messages. The network and other
-users cannot reach it.
+Beeper only reads its colors when it starts. To change them while it runs, this
+turns on Chromium's remote control for Beeper (Beeper is built on Chromium, like
+Chrome). Our script uses it to send the new colors, font and font size.
 
-Without it, Beeper still opens fast and still gets your theme, but only when it
-starts.
+What that means for you:
+
+  - The remote control is not limited to colors. Whoever uses it can do anything
+    in Beeper that you can: read your chats, or send messages as you.
+  - Any program running under your account can use it, unless it is sandboxed.
+    It asks for no password, and Beeper does not show that it is being used.
+  - Websites, other computers and other users of this machine cannot use it.
+  - It is on for as long as Beeper runs, not only while the theme changes.
+
+A harmful program under your account can already read Beeper's files. This makes
+it easier for one to act as you in Beeper.
+
+  Yes  Beeper changes together with your theme.
+  No   The remote control stays off. Beeper still opens fast, and gets your
+       theme the next time it starts.
+
+If unsure, choose No. Run ./install again to change it. More in README.md.
 
 TEXT
   gum confirm --default="${current:-false}" "Turn on live theming?" >&2 || code=$?

@@ -12,11 +12,10 @@ follow `omarchy theme set` and `omarchy font set` live. Beeper itself is not mod
   own zoom (Ctrl +, Ctrl -, Ctrl 0) goes on top of that.
 - **Live.** A systemd path unit runs `beeper-omarchy sync` the moment the theme changes, and the `font-set` hook when the
   font does. It saves the CSS as Beeper's `custom.css` and
-  puts it into the running app over Chromium's debugging pipe. That is not a network port. Any program running as you
-  could use it, as it could already read Beeper's files.
+  puts it into the running app through Chromium's remote control, if you allowed that (see Security).
 
 Nothing stays running apart from Beeper. Live theming is a choice at install, and off unless you say yes. Without it,
-Beeper is started without the pipe and picks up the theme when it starts.
+Beeper is started without the remote control and picks up the theme when it starts.
 
 - **Bar.** `plugin/` is a bar widget. A dot shows while messages are unread, read from the tooltip of Beeper's tray icon.
   Left click opens Beeper, right click opens its settings: theme colors, font, font size and the dot can each be
@@ -28,11 +27,40 @@ Beeper is started without the pipe and picks up the theme when it starts.
 
 - **Themes are not trusted.** CSS can send what is on screen to a server, and a downloaded theme can ship its own
   `beeper.css`. Only this project's template with plain colors filled in is accepted; anything else is refused.
-- **The debugging pipe**, only there with live theming, gives full control of Beeper to any program running as you that is not sandboxed. No other user
-  and nothing on the network can reach it. Such a program can already read Beeper's files, but the pipe makes a running
-  Beeper easier to control, for instance to send messages.
+- **Live theming turns on a remote control for Beeper.** Read the next section before you say yes to it.
 - **`--no-sandbox`** comes from the `beeper-bin` package's own launcher entry and is kept as it is.
 - Links are passed on to Beeper, flags are not. Nothing here runs as root, opens a port or downloads anything.
+
+### What live theming means for you
+
+**What it is.** Beeper only reads its colors when it starts, and has no way for another program to say "change them now".
+It is built on Chromium, the engine of Chrome, which has a remote control for developers. With live theming, Beeper is
+started with that remote control on (`--remote-debugging-pipe`). When your theme, font or font size changes,
+`beeper-omarchy sync` uses it to put the new CSS into Beeper's windows, and disconnects.
+
+**What it allows.** It is not limited to colors. This project only sends CSS, but any program that uses the remote control
+can do whatever you can do in Beeper: read the chats, send messages as you, change settings. It asks for no password,
+Beeper does not show that it is in use, and it is on for as long as Beeper runs.
+
+**Who can use it.**
+
+| | |
+|---|---|
+| Programs running under your account | **Yes**: apps, scripts, packages you installed, coding agents |
+| Sandboxed apps that cannot see your other programs, such as most Flatpaks | No |
+| Websites you visit | No |
+| Other computers, on your network or the internet | No, it is not a network port |
+| Other users of the same machine | No, except root |
+
+**How much risk it adds.** A harmful program under your account is already a serious problem: it can read Beeper's files,
+and Beeper's local database is not encrypted. The remote control gives it an easy way to also act as you in the running
+app. If you often run software you do not fully trust under your account, choose No.
+
+**Without it.** The remote control is never turned on. Beeper still opens fast, and the bar icon and unread dot work the
+same. A new theme, font or font size shows the next time Beeper starts.
+
+**Check or change it.** `beeper-omarchy status` says whether it is on. Run `./install` again to change your answer, then
+quit Beeper and open it again: a running Beeper keeps the remote control until it quits.
 
 ## Use
 
