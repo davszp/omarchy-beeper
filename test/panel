@@ -1,0 +1,38 @@
+#!/bin/bash
+# The settings panel in a headless sway: opens it, works the cursor, and takes
+# screenshots. Nothing appears on the desktop. test/panel <outdir> [theme dir]
+[[ -n ${B:-} ]] || NO_TRAY_HOST=1 exec "$(dirname "$0")/isolated" "$(readlink -f "$0")" "$@"
+OUT=${1:-/tmp}; shell=/usr/share/omarchy/shell
+[[ -z ${2:-} ]] || cp -rL "$2/." "$XDG_STATE_HOME/omarchy/current/theme/"
+mkdir -p "$B/shell" "$HOME/.local/bin"; for d in Commons Ui; do cp -r "$shell/$d" "$B/shell/"; done
+cp -r "$HERE/../plugin" "$B/shell/plugin"; cp "$HERE/panel-shell.qml" "$B/shell/shell.qml"
+printf '#!/bin/bash\necho "$*" >>"%s/commands"\n' "$B" >"$HOME/.local/bin/beeper-omarchy"; chmod +x "$HOME/.local/bin/beeper-omarchy"; touch "$B/commands"
+echo 'output HEADLESS-1 resolution 1000x700' >"$B/sway"
+env -u DISPLAY WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman sway -c "$B/sway" >"$B/sway.log" 2>&1 & sway=$!
+for _ in $(seq 50); do [[ -S $XDG_RUNTIME_DIR/wayland-1 ]] && break; sleep .1; done
+export WAYLAND_DISPLAY=wayland-1; unset DISPLAY
+QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software OMARCHY_PATH=/usr/share/omarchy quickshell -p "$B/shell" >"$B/log" 2>&1 & qs=$!
+for _ in $(seq 60); do gdbus call --session -d org.freedesktop.DBus -o / -m org.freedesktop.DBus.NameHasOwner org.kde.StatusNotifierWatcher | grep -q true && break; sleep .1; done
+/usr/bin/python3 "$HERE/fake-beeper-tray.py" & tray=$!
+ID=io.github.davszp.beeper; fail=0
+call() { quickshell ipc -p "$B/shell" call "$@" 2>&1; }
+check() { if [[ $2 == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; fail=1; fi; }
+saved() { sleep .3; grep -oE 'SAVED [^ ]+ .*' "$B/log" | tail -1 | cut -d' ' -f3-; }
+for _ in $(seq 60); do grep -q 'UNREAD 3' "$B/log" && break; sleep .1; done
+check "unread seen" "$(grep -c 'UNREAD 3' "$B/log")" 1
+call $ID open >/dev/null; sleep .8; grim "$OUT/panel.png"
+check "opens" "$(grep -oE 'OPEN .*' "$B/log" | tail -1 | tr -d '\033' | cut -c1-9)" "OPEN true"
+check "toggle by name" "$(call $ID toggleSetting followTheme)" saved
+check "theme off is saved" "$(saved)" '{"followTheme":false}'
+check "unknown setting" "$(call $ID toggleSetting nope)" "unknown setting"
+check "cursor starts at the top" "$(call test move 0 1)" 0
+call test enter; check "Enter switches the theme back on" "$(saved)" '{"followTheme":true}'
+for _ in 1 2; do call test move 0 1 >/dev/null; done; check "down to the unread dot" "$(call test move 0 1)" 3
+call test enter; check "others are kept" "$(saved)" '{"followTheme":true,"showUnreadDot":false}'
+sleep .3; grim "$OUT/panel-off.png"
+check "down to Open" "$(call test move 0 1)" 4; check "right to Quit" "$(call test move 1 0)" 5; check "stays" "$(call test move 0 1)" 5
+check "up from Quit" "$(call test move 0 -1)" 3; call test move 0 1 >/dev/null; call test enter; sleep .5
+check "Open runs the command" "$(cat "$B/commands")" open
+check "and closes the panel" "$(grep -oE 'OPEN (true|false)' "$B/log" | tail -1)" "OPEN false"
+grep -E 'WARN|ERROR' "$B/log" | grep -vE 'outside of the config|qt.qpa|portal' | head -8
+kill $tray $qs $sway 2>/dev/null; exit $fail

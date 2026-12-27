@@ -20,7 +20,10 @@
     "defaultSection": "right",
     "defaults": {
       "icon": "󰍡",
-      "followTerminalFontSize": true
+      "followTheme": true,
+      "followFont": true,
+      "followTerminalFontSize": true,
+      "showUnreadDot": true
     },
     "schema": [
       {
@@ -30,9 +33,27 @@
         "defaultValue": "󰍡"
       },
       {
+        "key": "followTheme",
+        "type": "boolean",
+        "label": "Follow theme colors",
+        "defaultValue": true
+      },
+      {
+        "key": "followFont",
+        "type": "boolean",
+        "label": "Follow font",
+        "defaultValue": true
+      },
+      {
         "key": "followTerminalFontSize",
         "type": "boolean",
         "label": "Follow terminal font size",
+        "defaultValue": true
+      },
+      {
+        "key": "showUnreadDot",
+        "type": "boolean",
+        "label": "Show unread dot",
         "defaultValue": true
       }
     ]

@@ -40,6 +40,16 @@ size "kitty, no config" kitty.desktop 11; echo "font_size        10.0" >"$C/kitt
 size "alacritty, no config" Alacritty.desktop 11.25
 printf '[window]\nsize = 99\n[font]\nsize = 13 # pt\n[font.normal]\nfamily = "x"\n' >"$C/alacritty/alacritty.toml"; size alacritty Alacritty.desktop 13
 echo '{"bar":{"layout":{"right":[{"id":"io.github.davszp.beeper","followTerminalFontSize":false}]}}}' >"$C/omarchy/shell.json"; size "switched off" Alacritty.desktop none
+part() { # <settings> <expected: theme font size>
+  echo "{\"bar\":{\"layout\":{\"right\":[{\"id\":\"io.github.davszp.beeper\"$1}]}}}" >"$C/omarchy/shell.json"; beeper-omarchy sync
+  local f="$C/BeeperTexts/custom.css" got=""
+  grep -q -- '--color-surface:' "$f" && got+="theme "; grep -q -- '--omarchy-font:' "$f" && got+="font "; grep -q custom-font-size "$f" && got+="size "
+  check "settings {${1#,}}" "$got" "$2"
+}
+part ',"followTheme":false' "font size "
+part ',"followFont":false' "theme size "
+part ',"followTheme":false,"followFont":false,"followTerminalFontSize":false' ""
+part "" "theme font size "
 check "custom.css saved" "$(head -c 21 "$XDG_CONFIG_HOME/BeeperTexts/custom.css")" "/* beeper-omarchy: ge"
 check "no debugging port" "$(ss -Hltn | grep -vc 23373)" 0
 check "one Beeper" "$(pgrep -xc beepertexts | awk '{print ($1>0)}')" 1

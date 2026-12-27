@@ -1,12 +1,11 @@
 #!/bin/bash
 
 # omarchy:summary=Open Beeper instantly and keep it on the current Omarchy theme and font
-# omarchy:args=<open [url]|start|quit|menu|sync [font]|status>
+# omarchy:args=<open [url]|start|quit|sync [font]|status>
 
 # open [url]   focus the window, show it if hidden, or start Beeper
 # start        start Beeper if it is not running (login)
 # quit         quit Beeper
-# menu         choose between the two, for the bar icon's right click
 # sync [font]  apply the current Omarchy theme and font, live
 # status       what is running, and whether live theming is available
 #
@@ -92,9 +91,9 @@ corner_radius() {
   echo "$radius"
 }
 
-# The bar widget's "Follow terminal font size" setting; on unless switched off.
-follows_terminal_size() {
-  ! jq -e 'any(.. | objects | select(.id? == "io.github.davszp.beeper"); .followTerminalFontSize == false)' "$CONFIG/omarchy/shell.json" >/dev/null 2>&1
+# Whether one of the bar widget's settings is on. All are, unless switched off.
+setting_on() {
+  ! jq -e --arg key "$1" 'any(.. | objects | select(.id? == "io.github.davszp.beeper"); .[$key] == false)' "$CONFIG/omarchy/shell.json" >/dev/null 2>&1
 }
 
 # The font size, in points, of the terminal set as Omarchy's default. Each falls
@@ -126,32 +125,48 @@ terminal_font_size() {
   echo "$size"
 }
 
-# The template Omarchy rendered, with the font, its size and corners in front.
+# What the settings ask for: the Omarchy font, the terminal's font size, and the
+# template Omarchy rendered, with its corners.
 build_css() {
-  local font=${1:-} radius size
+  local font=${1:-} theme="" radius size
 
-  [[ -f $THEME_CSS ]] || return 1
-  # A theme without one of the colors leaves its placeholder unresolved. Keep
-  # the previous colors rather than apply half a theme.
-  if grep -qF '{{' "$THEME_CSS"; then
-    echo "Skipping Beeper theme: the generated theme has unresolved colors." >&2
-    return 1
+  if setting_on followTheme; then
+    theme=on
+    [[ -f $THEME_CSS ]] || return 1
+    # A theme without one of the colors leaves its placeholder unresolved. Keep
+    # the previous colors rather than apply half a theme.
+    if grep -qF '{{' "$THEME_CSS"; then
+      echo "Skipping Beeper theme: the generated theme has unresolved colors." >&2
+      return 1
+    fi
   fi
-
-  if [[ -z $font ]]; then
-    font=$(fc-match monospace -f '%{family}\n' | head -n1)
-    font=${font%%,*}
-  fi
-  font=${font//[\"\\<>\{\}\;]/}
-  radius=$(corner_radius)
 
   echo "$MARK"
-  echo ":root { --omarchy-font: \"${font:-monospace}\"; --omarchy-radius: ${radius}px; }"
-  if follows_terminal_size && size=$(terminal_font_size); then
+  if setting_on followFont; then
+    if [[ -z $font ]]; then
+      font=$(fc-match monospace -f '%{family}\n' | head -n1)
+      font=${font%%,*}
+    fi
+    font=${font//[\"\\<>\{\}\;]/}
+    cat <<CSS
+:root, body {
+  --omarchy-font: "${font:-monospace}";
+  --font-family: var(--omarchy-font), TwemojiFlags, Twemoji, "Noto Color Emoji", monospace !important;
+  --font-family-mono: var(--omarchy-font), monospace !important;
+}
+/* Text set in a fixed family, apart from emoji and icon fonts. */
+html, body, button, input, textarea, select { font-family: var(--font-family); }
+CSS
+  fi
+  if setting_on followTerminalFontSize && size=$(terminal_font_size); then
     # A point is 4/3 px. Beeper sizes everything from this value, and sets
     # messages and chat names at 0.8125 of it.
     awk -v pt="$size" 'BEGIN { printf ":root { --custom-font-size: %.2fpx !important; }\n", pt * 4 / 3 / 0.8125 }'
   fi
+  [[ -n $theme ]] || return 0
+
+  radius=$(corner_radius)
+  echo ":root { --omarchy-radius: ${radius}px; }"
   if (( radius == 0 )); then
     # Avatars, status dots, spinners, badges and switches stay round.
     echo '*:not([class*="vatar"], [class*="vatar"] *, [class*="ot" i][class*="module__"], [class*="pinner"], [class*="Toggle-module"], [class*="adge"]) { border-radius: 0 !important; }'
@@ -296,16 +311,6 @@ quit_beeper() {
   pid=$(beeper_pid) && kill "$pid"
 }
 
-show_menu() {
-  local choice
-
-  choice=$(omarchy-menu-select Beeper $'\U000F0361\tOpen' $'\U000F0425\tQuit' -- --width 300) || return 0
-  case "$choice" in
-    *Open) open_beeper ;;
-    *Quit) quit_beeper ;;
-  esac
-}
-
 show_status() {
   local pid
 
@@ -325,12 +330,11 @@ case "$command" in
   open) open_beeper "$@" ;;
   start) beeper_pid >/dev/null || start_beeper ;;
   quit) quit_beeper ;;
-  menu) show_menu ;;
   sync) sync_theme "$@" ;;
   exec) exec_beeper "$@" ;;
   status) show_status ;;
   *)
-    echo "Usage: beeper-omarchy <open [url]|start|quit|menu|sync [font]|status>" >&2
+    echo "Usage: beeper-omarchy <open [url]|start|quit|sync [font]|status>" >&2
     exit 1
     ;;
 esac

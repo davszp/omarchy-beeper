@@ -4,9 +4,6 @@
 
 :root, body {
   color-scheme: {{ mode }} !important;
-  --font-family: var(--omarchy-font), TwemojiFlags, Twemoji, "Noto Color Emoji", monospace !important;
-  --font-family-mono: var(--omarchy-font), monospace !important;
-
 
   /* Text */
   --appearance-color-text-primary: {{ foreground }} !important;
@@ -204,8 +201,6 @@
   --shadows-menu: 0 0 0 2px {{ foreground }} !important;
 }
 
-/* Text set in a fixed family, apart from emoji and icon fonts. */
-html, body, button, input, textarea, select { font-family: var(--font-family); }
 html, body { background: {{ background }} !important; }
 ::selection { background: {{ selection }}; color: {{ foreground }}; }
 
