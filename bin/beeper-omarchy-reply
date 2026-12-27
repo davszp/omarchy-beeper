@@ -217,7 +217,7 @@ def disconnect():
 
 
 def notify(headline, text):
-    subprocess.run(["omarchy-notification-send", "-g", "󰍡", headline, text], check=False)
+    subprocess.run(["omarchy-notification-send", "--transient", "-g", "󰍡", headline, text], check=False)
 
 
 # --- Messages -------------------------------------------------------------

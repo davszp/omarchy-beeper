@@ -52,7 +52,7 @@ function page(name, running) {
 }
 
 // The switches in the settings panel, on unless switched off or marked `off`.
-// The last one only shows with message notifications. Keep the manifest's
+// The last two only show with message notifications. Keep the manifest's
 // schema the same.
 var settings = [
   { key: "followTheme", label: "Theme colors", description: "Match the Omarchy theme" },
@@ -61,5 +61,6 @@ var settings = [
   { key: "liveTheming", label: "Live theming", description: "Change the look while Beeper runs", off: true },
   { key: "showUnreadDot", label: "Unread dot", description: "Mark unread messages in the bar" },
   { key: "messageNotifications", label: "Message notifications", description: "Message cards with quick reply", off: true },
+  { key: "keepInHistory", label: "Keep in notification history", description: "Omarchy's, for up to 24 hours" },
   { key: "replyLikeBeeper", label: "Quick reply sends like Beeper", description: "" }
 ]

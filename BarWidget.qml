@@ -80,7 +80,7 @@ Panel {
     path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/BeeperTexts/config.json"
   }
   readonly property bool notifies: isOn("messageNotifications")
-  readonly property int switchCount: Model.settings.length - (notifies ? 0 : 1)
+  readonly property int switchCount: Model.settings.length - (notifies ? 0 : 2)
   readonly property bool ownSendKey: notifies && !isOn("replyLikeBeeper")
   readonly property string sendKey: SendKey.label(SendKey.choose(settings, beeperConfig.text)[0])
   property bool recording: false

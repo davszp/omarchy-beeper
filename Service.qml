@@ -16,8 +16,10 @@ Scope {
   id: root
 
   // Filled by the helper: key -> { chat, name, platform, image, canReply,
-  // messages, unread, at, card, draft }. The keys are our own numbers.
+  // messages, unread, at, card, draft }. The keys are our own, and new ones after
+  // a restart: a card from Omarchy's history must never open another chat.
   property var chats: ({})
+  readonly property string session: Date.now().toString(36)
   property int lastKey: 0
   property int revision: 0
   readonly property string textFamily: "Liberation Sans"   // as in the cards
@@ -48,6 +50,7 @@ Scope {
   onEnabledChanged: {
     helper.running = enabled
     if (enabled) return
+    Quickshell.execDetached(["rm", "-f", pipe])
     notice = ""
     close()
     for (var id in chats) if (chats[id].unread > 0) read(id)
@@ -112,7 +115,7 @@ Scope {
   function incoming(event) {
     if (!enabled) return
     var id = keyOf(event.chat)
-    if (!id) { id = String(++lastKey); chats[id] = { chat: event.chat, messages: [], unread: 0, card: 0, draft: "" } }
+    if (!id) { id = session + "-" + (++lastKey); chats[id] = { chat: event.chat, messages: [], unread: 0, card: 0, draft: "" } }
     var c = chats[id]
     c.name = event.name; c.platform = event.platform; c.image = event.image; c.canReply = event.canReply
     c.messages = c.messages.concat([{ mine: false, text: event.text }]).slice(-8)
@@ -129,10 +132,11 @@ Scope {
 
   function card(id, headline, text, extra) {
     var c = chats[id]
-    var args = ["omarchy-notification-send", "--app-name", "Beeper", "-t", "20000", "-p", "--transient", "--image", picture(c)].concat(extra)
+    var args = ["omarchy-notification-send", "--app-name", "Beeper", "-t", "20000", "-p", "--image", picture(c)].concat(extra)
+    if (settings.keepInHistory === false) args.push("--transient")
     if (c.card) args.push("-r", String(c.card))
     sender.createObject(root, { chatId: id, command: args.concat([headline, words(text),
-      "--exec", "bash", "-c", "[[ -p $2 ]] && echo \"$1 $EPOCHREALTIME\" 1<>\"$2\"", "reply", id, pipe]) }).running = true
+      "--exec", "bash", "-c", "[[ -p $2 ]] && echo \"$1 $EPOCHREALTIME\" 1<>\"$2\" || exec \"$3\" open", "reply", id, pipe, beeper]) }).running = true
   }
   function showCard(id) {
     var c = chats[id]
@@ -151,6 +155,7 @@ Scope {
   }
 
   // A line in a pipe: starting a Quickshell client for each card took 50 ms.
+  readonly property string beeper: home + "/.local/bin/beeper-omarchy"
   readonly property string pipe: Quickshell.env("XDG_RUNTIME_DIR") + "/beeper-omarchy.reply"
   Process {
     running: root.enabled
@@ -159,7 +164,8 @@ Scope {
       onRead: function(line) {
         var words = line.split(" ")
         root.asked = parseFloat(words[1]) * 1000 || 0
-        root.open(words[0])
+        // An old card whose chat is not known any more.
+        if (root.open(words[0]) === "no such chat") { root.asked = 0; Quickshell.execDetached([root.beeper, "open"]) }
       }
     }
   }
@@ -204,7 +210,7 @@ Scope {
   }
   function inBeeperNow(c) {
     // Shows the window at once; the chat follows.
-    Quickshell.execDetached([home + "/.local/bin/beeper-omarchy", "open"])
+    Quickshell.execDetached([beeper, "open"])
     order({ "do": "open", chat: c.chat, text: c.draft })
     return "opened in Beeper"
   }

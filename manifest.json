@@ -28,6 +28,7 @@
       "showUnreadDot": true,
       "liveTheming": false,
       "messageNotifications": false,
+      "keepInHistory": true,
       "replyLikeBeeper": true,
       "replySendKey": "enter"
     },
@@ -73,6 +74,12 @@
         "type": "boolean",
         "label": "Message notifications (needs access, see README)",
         "defaultValue": false
+      },
+      {
+        "key": "keepInHistory",
+        "type": "boolean",
+        "label": "Keep messages in the notification history",
+        "defaultValue": true
       },
       {
         "key": "replyLikeBeeper",

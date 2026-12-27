@@ -27,6 +27,10 @@ nothing until you press **Set up**. Needs Beeper itself (the package `beeper-bin
 Everything is a switch: right-click the icon to turn off the theme colors, font, font size, live theming, unread dot or
 message notifications, each on its own. With all theming off, Beeper looks the way it does without this plugin.
 
+**A message you missed:** Super + Shift + Alt + comma brings back Omarchy's last notifications, Super + Ctrl + comma gives
+them the keyboard. Pick one with Up and Down, and Enter opens its reply field. After Omarchy's bar restarted, an older one
+opens Beeper instead. Switch off **Keep in notification history** if you do not want messages kept there.
+
 ## Uninstall
 
 Right-click the icon and choose **Uninstall**, or run `omarchy plugin remove io.github.davszp.beeper`. Both put every
@@ -70,8 +74,7 @@ Beeper is started without the remote control and picks up the theme when it star
   comma key opens a reply field in the card. `Service.qml` draws it; `bin/beeper-omarchy-reply` is the connection to Beeper.
   Muted, archived, low priority and snoozed chats stay quiet, and so does everything while you are in Beeper's window.
   In the field, Ctrl + O goes on in Beeper with what you typed, Tab goes to the next chat and Esc keeps a draft.
-  `omarchy-shell io.github.davszp.beeper.reply latest` answers the newest message, for a shortcut of your own. Switch off
-  notifications in Beeper's own settings, or you get everything twice.
+  Switch off notifications in Beeper's own settings, or you get everything twice.
 - **Send key and settings.** A reply sends with Beeper's own key, read from `SEND_MESSAGE` in
   Beeper's `config.json`, or with one you record there. The settings are kept in the widget's entry in `~/.config/omarchy/shell.json`.
 
@@ -96,7 +99,10 @@ all your chats and sends messages. Beeper has no smaller one that would do.
 - The key is in `~/.local/state/beeper-omarchy/access-key`, which only your account can read. It only goes to a Beeper
   that runs under your account, on this computer.
 - The helper asks for new messages and the chats they are in. It only sends what you type in the reply field. It
-  writes no messages to disk or to a log.
+  writes no messages to a log.
+- Omarchy keeps closed notifications, message text included, in `~/.local/state/omarchy/notifications` for up to 24 hours.
+  Switch off **Keep in notification history** and new messages are not kept. Those already there, also after an uninstall,
+  go when their 24 hours are over.
 - Message text is shown as plain words: tags and links someone hides in it do nothing.
 - What remains: a harmful program under your account could read the key, as it could read Beeper's own files, and could see
   the cards, as it can see every notification.
