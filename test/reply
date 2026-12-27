@@ -14,6 +14,7 @@ import "plugins/notifications" as N
 ShellRoot { N.Service {} }' >"$B/shell/shell.qml"
 printf '#!/bin/bash\n[[ $1 != -q ]] || shift\nexec quickshell ipc -p "%s/shell" call "$@"\n' "$B" >"$B/bin/omarchy-shell"
 printf '#!/bin/bash\necho "$*" >>"%s/opened"\n' "$B" >"$HOME/.local/bin/beeper-omarchy"; chmod +x "$B/bin/omarchy-shell" "$HOME/.local/bin/beeper-omarchy"
+printf '#!/bin/bash\necho "$*" >>"%s/links"\n' "$B" >"$B/bin/xdg-open"; chmod +x "$B/bin/xdg-open"
 export PATH=$B/bin:$PATH OMARCHY_PATH=/usr/share/omarchy XDG_CURRENT_DESKTOP=sway
 cat >"$B/sway" <<X
 output * resolution 1200x700
@@ -30,7 +31,8 @@ put() { echo "$1" >"$2.new"; mv "$2.new" "$2"; }   # as the shell and Beeper sav
 beeper=$HOME/.config/BeeperTexts/config.json; bar=$HOME/.config/omarchy/shell.json; state=$HOME/.local/state/beeper-omarchy
 settings() { put '{"bar":{"right":[{"id":"io.github.davszp.beeper","messageNotifications":true'"$1"'}]}}' "$bar"; }
 put '{"keybindings":{}}' "$beeper"; settings
-quickshell -p "$B/shell" >"$B/log" 2>&1 & qs=$!; quickshell -p "$B/qr" >"$B/qr.log" 2>&1 & qr=$!
+[[ ${PART:-} != history ]] || { quickshell -p "$B/qr" >"$B/qr.log" 2>&1 & qr=$!; sleep 1.5; }   # its window comes first there, so below the cards
+quickshell -p "$B/shell" >"$B/log" 2>&1 & qs=$!; [[ ${PART:-} == history ]] || quickshell -p "$B/qr" >"$B/qr.log" 2>&1 & qr=$!
 foot sh -c "stty -echo; cat >'$B/typed'" >/dev/null 2>&1 &
 : >"$B/asked"; serve() { /usr/bin/python3 -I "$HERE/fake-beeper-api.py" "$B/asked" "$HERE/faces" 2>"$B/api.log" & fake=$!; }
 serve
@@ -54,7 +56,9 @@ if [[ ${PART:-} == history ]]; then
   chosen() { key super+shift+alt+comma; sleep .7; key super+ctrl+comma; sleep .4; for _ in $(seq "$1"); do key Down; done; grim "$OUT/history.png"; key Return; sleep .5; }
   ignore() { key super+shift+comma; sleep .7; }
   says maya "Bring the green tent!" >/dev/null; says tom "Got the tickets" >/dev/null; says priya "Did you see the photos?" >/dev/null; ignore; check "all gone" "$(cards)" 0
-  chosen 1; check "the one picked from the history opens" "$(state '.current + " " + (.focus|tostring)')" "Tom true"; xdotool type "I am in"; key Return; check "and is answered" "$(asked 'send !tom:x "I am in"')" 1; ignore
+  for m in one two three; do says maya $m >/dev/null; done; says tom "over here" >/dev/null; open Tom; grim "$OUT/above.png"; omarchy-shell notifications dismissAll >/dev/null; sleep .6; grim "$OUT/alone.png"; key Escape
+  for f in above alone; do magick "$OUT/$f.png" -gravity NorthEast -crop 380x130+10+36 +repage "$OUT/$f-crop.png"; done; check "the field is above other cards" "$(magick compare -metric AE -fuzz 6% "$OUT/above-crop.png" "$OUT/alone-crop.png" null: 2>&1 | awk '{print ($1 < 60)}')" 1
+  key super+shift+comma; says tom "Got the tickets" >/dev/null; says priya "Did you see the photos?" >/dev/null; ignore; chosen 1; check "the one picked from the history opens" "$(state '.current + " " + (.focus|tostring)')" "Tom true"; xdotool type "I am in"; key Return; check "and is answered" "$(asked 'send !tom:x "I am in"')" 1; ignore
   settings ',"keepInHistory":false'; sleep .4; before=$(jq length "$XDG_STATE_HOME/omarchy/notifications/history.json"); says maya "a secret" >/dev/null; ignore; sleep 1
   check "switched off: not kept on disk" "$(jq length "$XDG_STATE_HOME/omarchy/notifications/history.json")/$(grep -rl "a secret" "$XDG_STATE_HOME" | wc -l)" "$before/0"
   settings; kill $qr; sleep .5; quickshell -p "$B/qr" >"$B/qr.log" 2>&1 & qr=$!; sleep 1; until_on; says priya "new one" >/dev/null; ignore; : >"$B/opened"
@@ -75,6 +79,7 @@ check "another message leaves it alone" "$(state '.text + "/" + (.waiting|tostri
 key Return; sleep .3; check "Enter sends it to Beeper, and marks it read" "$(grep -A1 '^send' "$B/asked" | tr '\n' ' ')$(state '.last.Maya + "/" + .current')" 'send !maya:x "Already by the door" read !maya:x '"$first me:Already by the door/"
 says priya "x" >/dev/null; xdotool type "more"; key Return; check "then you type where you were" "$(cat "$B/typed")" "work more"
 open Priya; xdotool type "On my w"; key Escape; open Priya; check "Esc keeps the draft" "$(state .text)" "On my w"
+xdotool type "!"; open Priya; check "opening the same chat again keeps it too" "$(state .text)" "On my w!"; key BackSpace
 xdotool type "ay"; key shift+Return; xdotool type "x"; sleep .2; check "Shift + Enter is a new line" "$(state .text)" $'On my way\nx'
 key Tab; check "Tab goes to the next" "$(state '.current + "/" + .text')" "Tom/"
 key shift+Tab; check "Shift + Tab goes back, to the draft" "$(state '.current + "/" + .text')" $'Priya/On my way\nx'; key shift+Tab; check "and round the other way" "$(state .current)" Tom; key Tab; key Tab; check "Tab goes round too" "$(state .current)" Tom key Return; check "nothing empty is sent" "$(asked ^send)" 1; key Escape
@@ -86,6 +91,7 @@ tell chat '{"id":"!club:x","title":"--sticky","network":"Signal","type":"group"}
 says club '<p>Hi &lt;b&gt;you&lt;/b&gt; <a href="https://evil.example">your bank</a></p><mx-reply>old</mx-reply>' '{"senderName":"Ana"}' >/dev/null
 check "a message is only words" "$(state '.last["--sticky"]')" "Ana: Hi <b>you</b> your bank"; grim "$OUT/reply-3-words.png"
 says club "" '{"senderName":"Ana","type":"IMAGE","attachments":[{"type":"img"}]}' >/dev/null; check "a photo says so" "$(state '.last["--sticky"]')" "Ana: 📷 Photo"
+tell chat '{"id":"!thetom:x","title":"The Tom","network":"WhatsApp","type":"single"}' >/dev/null; says thetom "my card stays" >/dev/null
 n=$(cards); id=$(says tom "read me elsewhere"); more=$(cards); tell looked "{\"chatID\":\"!tom:x\",\"id\":\"$id\"}" >/dev/null; sleep .6; check "read elsewhere: its card goes" "$(( more - $(cards) ))" 1
 
 keys() { sleep .3; state '.sendKeys|join(" ")'; }
@@ -96,7 +102,7 @@ open Tom; xdotool type "three"; key alt+s; check "sends too" "$(asked 'send !tom
 put '{ broken' "$beeper"; settings; check "unreadable settings: Enter" "$(keys)" enter
 
 says maya "One" >/dev/null; says maya "Two, which is a good deal longer than one line of a card has room for" >/dev/null; for m in Three Four Five; do says maya $m >/dev/null; done; sleep .8
-grim "$OUT/reply-5-many.png"; live=$XDG_STATE_HOME/omarchy/notifications/live.json; check "many: the card has the newest, and how many" "$(jq -r '[.. | objects | select(.summary? // "" | startswith("Maya"))][0] | .summary + "/" + .body' "$live")" $'Maya · Signal · 5 new/Four\nFive'
+grim "$OUT/reply-5-many.png"; live=$XDG_STATE_HOME/omarchy/notifications/live.json; check "many: the card has the newest, and how many" "$(jq -r '[.. | objects | select(.summary? // "" | startswith("Maya"))][0] | .summary + "/" + .body' "$live" | LC_ALL=C sed 's/\xe2\x81[\xa1-\xa3]//g')" $'Maya · Signal · 5 new/Four\nFive'
 open Maya; sleep .2; grim "$OUT/reply-6-all.png"; check "the field has them all" "$(state .shown | tr '\n' '|')" "One|Two, which is a good deal longer than one line of a card has room for|Three|Four|Five|"
 last=$(says maya "Six"); check "one that comes while it is open shows, as seen" "$(state .shown | tail -1) $(asked "^read !maya:x $last$")" "Six 1"
 for m in 7 8 9 10 11 12 13 14; do says maya "$m" >/dev/null; done; grim "$OUT/reply-7-full.png"; check "12 rows at most, the oldest go" "$(state .shown | wc -l) $(state .shown | sed -n '1p;$p' | tr '\n' ' ')" "12 +3 earlier 14 "; key Escape
@@ -109,10 +115,13 @@ check "not sent: nothing says it was" "$(state .notice)/$(state .last.Tom)" "/me
 key Escape; tell set '{"fail":""}' >/dev/null
 open Tom; key ctrl+o; check "Ctrl + O opens that chat with your words" "$(grep ^focus "$B/asked") / $(cat "$B/opened" | tail -1)" 'focus {"chatID": "!tom:x", "draftText": "keep me"} / open'
 open Tom; check "which are then in Beeper" "$(state .text)" ""; key Escape
+says maya "Look: https://example.org/a?b=1&c=<x>. And javascript:alert(1)" >/dev/null; open Maya; key Escape; says tom 'https://example.org/a?b=1&c="2" <a href="https://evil.example">https://good.example</a>' >/dev/null; open Tom; grim "$OUT/reply-8-link.png"
+xdotool mousemove 910 74; sleep .2; xdotool click 1; sleep .4
+check "a web address opens where it says" "$(cat "$B/links" 2>/dev/null)/$(state .current)" "https://example.org/a?b=1&c=/"; xdotool mousemove 300 500; key super+shift+comma
 kill $fake; sleep .3; open Tom; xdotool type "hello"; key Return; sleep .4; open Tom; check "Beeper closed: kept" "$(state .text)" hello; key Escape
 serve; sleep .5; tell key "{\"key\":\"$(<"$state/access-key")\"}" >/dev/null; until_on; says maya "back again" >/dev/null; check "connects again" "$(state .last.Maya)" "back again"
 check "the key is in no command and no log" "$(grep -l SECRET /proc/[0-9]*/cmdline "$B"/*.log 2>/dev/null)" ""
-tell forget '{}' >/dev/null; for _ in {1..120}; do [[ $(state .on) == false ]] && break; sleep .1; done
+tell forget '{}' >/dev/null; for _ in {1..120}; do [[ $(state .on) == false ]] && break; sleep .1; done; sleep .3
 check "access withdrawn in Beeper: off, key gone" "$(state .on)/$(ls -m "$state")" "false/access-helper, client"
 "$helper" connect; until_on; says maya "hi" >/dev/null; check "and on again" "$(state .last.Maya)" hi
 open Maya; "$helper" disconnect; sleep .6; check "switched off: field gone, access given back" "$(state .on)/$(state .current)/$(tell x '{}' | jq .keys)/$(ls -m "$state")" "false//0/access-helper, client"

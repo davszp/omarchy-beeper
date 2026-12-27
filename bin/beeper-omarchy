@@ -109,7 +109,7 @@ live_theming() {
 # The font size, in points, of the terminal set as Omarchy's default. Each falls
 # back to the size that terminal uses when its config names none.
 terminal_font_size() {
-  local size="" default=""
+  local size="" default="" LC_ALL=C
 
   case "$(omarchy-default-terminal 2>/dev/null)" in
     ghostty)
@@ -131,7 +131,8 @@ terminal_font_size() {
     *) return 1 ;;
   esac
 
-  [[ $size =~ ^[0-9]+(\.[0-9]*)?$ ]] || size=$default
+  # Also not a size nobody can read, which Beeper would take literally.
+  [[ $size =~ ^0*[1-9][0-9]{0,2}(\.[0-9]*)?$ ]] || size=$default
   echo "$size"
 }
 
@@ -232,7 +233,7 @@ save_css() {
   local css=$1 tmp original=$HOME/.local/state/beeper-omarchy/original$CUSTOM_CSS
 
   mkdir -p "${CUSTOM_CSS%/*}"
-  if [[ -s $CUSTOM_CSS && $(head -n1 "$CUSTOM_CSS") != "$MARK" ]]; then
+  if [[ -e $CUSTOM_CSS && $(head -n1 "$CUSTOM_CSS") != "$MARK" ]]; then
     # The user's own. Uninstalling puts it back.
     mkdir -p "${original%/*}"
     mv "$CUSTOM_CSS" "$original"

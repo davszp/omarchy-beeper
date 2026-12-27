@@ -76,6 +76,7 @@ Beeper is started without the remote control and picks up the theme when it star
   In the field, Ctrl + O goes on in Beeper with what you typed, Tab and Shift + Tab go
   round the unread chats and Esc keeps a draft.
   The card shows the newest messages and how many there are; the field shows all since your last reply, up to 12 rows.
+  Web addresses in it can be clicked.
   Opening the field marks what it shows as seen, as opening the chat in Beeper does.
   Switch off notifications in Beeper's own settings, or you get everything twice.
 - **Send key and settings.** A reply sends with Beeper's own key, read from `SEND_MESSAGE` in
@@ -107,7 +108,8 @@ all your chats and sends messages. Beeper has no smaller one that would do.
 - Omarchy keeps closed notifications, message text included, in `~/.local/state/omarchy/notifications` for up to 24 hours.
   Switch off **Keep in notification history** and new messages are not kept. Those already there, also after an uninstall,
   go when their 24 hours are over.
-- Message text is shown as plain words: tags and links someone hides in it do nothing.
+- Message text is shown as plain words: tags and links someone hides in it do nothing. Only a web address (`http`, `https`)
+  that is written out can be clicked, so you see where it goes.
 - What remains: a harmful program under your account could read the key, as it could read Beeper's own files, and could see
   the cards, as it can see every notification.
 

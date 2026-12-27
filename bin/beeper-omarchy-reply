@@ -86,6 +86,8 @@ def ask(method, path, body=None, key=None, timeout=15):
         data = json.loads(text or b"{}")
     except ValueError:
         data = {}
+    if not isinstance(data, dict):
+        data = {}
     if answer.status >= 400:
         raise Problem(str(data.get("message") or data.get("error_description") or data.get("error") or f"error {answer.status}"))
     return data
@@ -261,9 +263,13 @@ def plain(text):
     parser = Plain()
     parser.feed(text)
     parser.close()
-    # Without the invisible characters that turn text around or hide it.
-    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]", "", "".join(parser.out))
+    # Without halves of an emoji, and invisible characters that turn text around.
+    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2061-\u2064\u2066-\u2069\ud800-\udfff]", "", "".join(parser.out))
     return re.sub(r"\n{2,}", "\n", text).strip()
+
+
+def line(text):
+    return " ".join(plain(str(text or "")).split())
 
 
 def short(text, longest=LONGEST):
@@ -277,7 +283,7 @@ def kind(attachment):
         return "Sticker"
     if attachment.get("isGif"):
         return "GIF"
-    name = plain(str(attachment.get("fileName") or ""))
+    name = line(attachment.get("fileName"))
     return {"img": "📷 Photo", "video": "🎬 Video", "audio": "🎵 Audio"}.get(attachment.get("type"), f"📎 {name or 'File'}")
 
 
@@ -291,10 +297,9 @@ def words(message):
 
 def age(message):
     try:
-        sent = datetime.fromisoformat(message["timestamp"])
-    except (KeyError, ValueError):
+        return (datetime.now(timezone.utc) - datetime.fromisoformat(message["timestamp"])).total_seconds()
+    except (KeyError, ValueError, TypeError):
         return FRESH
-    return (datetime.now(timezone.utc) - sent).total_seconds()
 
 
 def quiet(chat):
@@ -357,10 +362,10 @@ class Bridge:
         if quiet(chat):
             return
         group = chat.get("type") == "group"
-        sender = short(plain(str(message.get("senderName") or "")), 40)
+        sender = short(line(message.get("senderName")), 40)
         self.waiting[chat_id] = name
-        self.tell(type="message", chat=chat_id, id=name, name=short(plain(chat.get("title") or "") or sender or "Beeper", 80),
-                  platform=short(plain(chat.get("network") or ""), 40), text=f"{sender}: {text}" if group and sender else text,
+        self.tell(type="message", chat=chat_id, id=name, name=short(line(chat.get("title")) or sender or "Beeper", 80),
+                  platform=short(line(chat.get("network")), 40), text=f"{sender}: {text}" if group and sender else text,
                   image=self.picture(chat), canReply=not chat.get("isReadOnly"))
 
     def looked(self, chat_id):
@@ -370,21 +375,32 @@ class Bridge:
             self.waiting.pop(chat_id, None)
             self.tell(type="read", chat=chat_id)
 
+    def safely(self, action, *args):
+        """One odd message must not cost the others, nor the connection."""
+        try:
+            action(*args)
+        except Refused:
+            raise
+        except Exception as error:
+            if isinstance(error, OSError) and not isinstance(error, TimeoutError):
+                raise
+            print(f"beeper-omarchy-reply: {type(error).__name__}", file=sys.stderr)
+
     def listen(self):
         events = Events(self.key)
         for event in events:
+            if not isinstance(event, dict):
+                continue
             if event.get("type") == "ready":
                 events.write(1, json.dumps({"type": "subscriptions.set", "chatIDs": ["*"]}).encode())
             elif event.get("type") == "subscriptions.updated":
                 self.tell(type="connected")
-            try:
-                if event.get("type") == "message.upserted":
-                    for message in event.get("entries") or []:
-                        self.arrived(message)
-                if event.get("type") in ("message.upserted", "chat.upserted"):
-                    self.looked(event.get("chatID"))
-            except (Problem, TimeoutError) as error:
-                print(f"beeper-omarchy-reply: {type(error).__name__}", file=sys.stderr)
+            entries = event.get("entries")
+            if event.get("type") == "message.upserted" and isinstance(entries, list):
+                for message in entries:
+                    self.safely(self.arrived, message)
+            if event.get("type") in ("message.upserted", "chat.upserted"):
+                self.safely(self.looked, event.get("chatID"))
 
     def send(self, order):
         try:

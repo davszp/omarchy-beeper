@@ -16,11 +16,11 @@ Scope {
   id: root
 
   // Filled by the helper: key -> { chat, name, platform, image, canReply,
-  // messages, unread, at, card, onCard, last, saw, draft }. The keys are our own, and new ones after
+  // messages, unread, at, card, busy, gone, next, onCard, last, saw, draft }. The keys are our own, and new ones after
   // a restart: a card from Omarchy's history must never open another chat.
   property var chats: ({})
   readonly property string session: Date.now().toString(36)
-  property int lastKey: 0
+  property int lastKey: Math.floor(Date.now() / 1000) % 1e7
   property int revision: 0
   readonly property string textFamily: Style.font.family   // the Omarchy font; the cards have a fixed one
   property string current: ""   // the chat being answered
@@ -53,15 +53,25 @@ Scope {
     Quickshell.execDetached(["rm", "-f", pipe])
     notice = ""
     close()
-    for (var id in chats) if (chats[id].unread > 0) read(id)
+    for (var id in chats) read(id)
     chats = {}
     revision++
   }
   function read(id) {
-    Quickshell.execDetached(["omarchy-notification-dismiss", heading(chats[id])])
-    chats[id].unread = 0
-    chats[id].card = 0
+    var c = chats[id]
+    c.unread = 0
+    c.next = null
+    if (c.busy) c.gone = true
+    else if (c.card) dismiss(id)
+    c.card = 0
   }
+  // Omarchy takes cards down by a piece of their title, and "Ana" is also a
+  // piece of "Joana". So each chat's title has a mark of its own, which is the
+  // chat's number in characters that do not show.
+  function mark(id) {
+    return "\u2063" + parseInt(id.split("-")[1]).toString(2).replace(/0/g, "\u2061").replace(/1/g, "\u2062") + "\u2063"
+  }
+  function dismiss(id) { Quickshell.execDetached(["omarchy-notification-dismiss", mark(id)]) }
   readonly property var sendKeys: SendKey.choose(settings, beeperConfig.text)
 
   readonly property var chat: { revision; return chats[current] || null }
@@ -75,6 +85,25 @@ Scope {
     var out = []
     for (var i = c.messages.length - 1; i >= 0 && !c.messages[i].mine; i--) out.unshift(c.messages[i].text)
     return out.length || !c.messages.length ? out : ["You: " + c.messages[c.messages.length - 1].text]
+  }
+  // Words, and web addresses to click. An address is always shown as it is, so
+  // it cannot pretend to go elsewhere, and one that was cut off is not a link.
+  function rich(text) {
+    function safe(part) {
+      return part.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/ (?= )/g, "&nbsp;").replace(/\n/g, "<br>")
+    }
+    var out = "", from = 0, match, web = /https?:\/\/[^\s<>"\u200b-\u200f\u2060]+/gi
+    while ((match = web.exec(text))) {
+      var url = match[0].replace(/[.,;:!?'*)\]]+$/, function(end) { return end[0] === ")" && match[0].indexOf("(") >= 0 ? ")" : "" })
+      out += safe(text.slice(from, match.index)) + (/…$/.test(url) ? safe(url) : "<a href=\"" + url + "\">" + safe(url) + "</a>")
+      from = web.lastIndex = match.index + url.length
+    }
+    return out + safe(text.slice(from))
+  }
+  function follow(url) {
+    if (!/^https?:\/\//i.test(url)) return
+    close()
+    Quickshell.execDetached(["xdg-open", url])
   }
   property string shown: ""   // as much of that as fits the field
   readonly property int maxRows: 12
@@ -123,7 +152,7 @@ Scope {
   function incoming(event) {
     if (!enabled) return
     var id = keyOf(event.chat)
-    if (!id) { id = session + "-" + (++lastKey); chats[id] = { chat: event.chat, messages: [], unread: 0, card: 0, onCard: "", last: "", saw: "", draft: "" } }
+    if (!id) { id = session + "-" + (++lastKey); chats[id] = { chat: event.chat, messages: [], unread: 0, card: 0, busy: false, gone: false, next: null, onCard: "", last: "", saw: "", draft: "" } }
     var c = chats[id]
     c.name = event.name; c.platform = event.platform; c.image = event.image; c.canReply = event.canReply
     c.messages = c.messages.concat([{ mine: false, text: event.text }]).slice(-50)
@@ -140,13 +169,29 @@ Scope {
   // character keeps it from being either.
   function words(text) { return text.replace(/<(?=[\/a-z!])|&(?=#?\w+;)/gi, "$&\u2060").replace(/^-/, "\u2060-") }
 
+  // One at a time per chat: the next one replaces it, and needs its number.
   function card(id, headline, text, extra) {
-    var c = chats[id]
+    chats[id].next = [headline, text, extra]
+    if (!chats[id].busy) post(id)
+  }
+  function post(id) {
+    var c = chats[id], headline = c.next[0], text = c.next[1], extra = c.next[2]
+    c.next = null
+    c.busy = true
     var args = ["omarchy-notification-send", "--app-name", "Beeper", "-t", "20000", "-p", "--image", picture(c)].concat(extra)
     if (settings.keepInHistory === false) args.push("--transient")
     if (c.card) args.push("-r", String(c.card))
     sender.createObject(root, { chatId: id, command: args.concat([headline, words(text),
       "--exec", "bash", "-c", "[[ -p $2 ]] && echo \"$1 $EPOCHREALTIME\" 1<>\"$2\" || exec \"$3\" open", "reply", id, pipe, beeper]) }).running = true
+  }
+  function posted(id, number) {
+    var c = chats[id]
+    // Read, or switched off, while it was on its way.
+    if ((!c || c.gone) && number) dismiss(id)
+    if (!c) return
+    c.card = c.gone ? 0 : number
+    c.gone = c.busy = false
+    if (c.next) post(id)
   }
   function showCard(id) {
     var c = chats[id]
@@ -155,17 +200,17 @@ Scope {
     var texts = sinceReply(c).slice(-c.unread), last = texts.slice(-2)
     if (last.some(function(text) { return text.length > 40 || text.indexOf("\n") >= 0 })) last = last.slice(-1)
     c.onCard = last.join("\n")
-    card(id, heading(c) + (c.unread > last.length ? " · " + c.unread + " new" : ""), c.onCard, [])
+    card(id, heading(c) + mark(id) + (c.unread > last.length ? " · " + c.unread + " new" : ""), c.onCard, [])
   }
-  function problem(id, what, why) { card(id, "Your reply to " + chats[id].name + " " + what, why, ["-u", "critical"]) }
+  function problem(id, what, why) { card(id, "Your reply to " + chats[id].name + mark(id) + " " + what, why, ["-u", "critical"]) }
 
   Component {
     id: sender
     Process {
       id: proc
       property string chatId
-      stdout: StdioCollector { onStreamFinished: if (root.chats[proc.chatId]) root.chats[proc.chatId].card = parseInt(text) || 0 }
-      onExited: destroy()
+      stdout: StdioCollector { id: number }
+      onExited: { root.posted(chatId, parseInt(number.text) || 0); destroy() }
     }
   }
 
@@ -191,7 +236,7 @@ Scope {
     if (!c) return "no such chat"
     if (!c.canReply) { read(id); revision++; return inBeeperNow(c) }
     if (!current) monitor = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : Quickshell.screens[0].name
-    if (current && current !== id) chats[current].draft = field.text
+    if (current) chats[current].draft = field.text   // also when it is this one
     if (c.unread > 0) read(id)
     notice = ""
     if (!current) round = [id]
@@ -304,7 +349,9 @@ Scope {
       margins { top: Style.bar.sizeHorizontal + Style.gapsOut; right: Style.gapsOut }
       exclusionMode: ExclusionMode.Ignore
       WlrLayershell.namespace: "omarchy-quick-reply"
-      WlrLayershell.layer: WlrLayer.Overlay
+      // The cards are in Overlay too, where the last to come is on top. So the
+      // field waits a layer below, and comes when it opens.
+      WlrLayershell.layer: showing ? WlrLayer.Overlay : WlrLayer.Top
       WlrLayershell.keyboardFocus: answering ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       implicitWidth: Style.space(380)
       implicitHeight: Style.space(600)
@@ -319,9 +366,10 @@ Scope {
         if (!here || !c) return
         var all = root.sinceReply(c), shown = ""
         for (var n = 1; n <= all.length; n++) {
-          probe.text = (n < all.length ? "+" + (all.length - n) + " earlier\n" : "") + all.slice(-n).join("\n")
+          var text = (n < all.length ? "+" + (all.length - n) + " earlier\n" : "") + all.slice(-n).join("\n")
+          probe.text = root.rich(text)
           if (n > 1 && probe.lineCount > root.maxRows) break
-          shown = probe.text
+          shown = text
         }
         root.shown = shown
       }
@@ -380,7 +428,7 @@ Scope {
             Text { id: cardTitle; visible: false; text: title.text; textFormat: Text.PlainText; font { family: "Liberation Sans"; pixelSize: Style.font.title; bold: true } }
             Text { id: cardSaid; visible: false; width: words.width; text: root.chat ? root.chat.onCard : ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; font { family: "Liberation Sans"; pixelSize: Style.font.title } }
             Text { id: closeMark; visible: false; text: "✕"; font.pixelSize: Math.round(Style.font.caption * 1.44) }
-            Text { id: probe; visible: false; width: words.width; textFormat: Text.PlainText; wrapMode: Text.Wrap; font: said.font; onFontChanged: win.fit(); onWidthChanged: win.fit() }
+            Text { id: probe; visible: false; width: words.width; textFormat: Text.StyledText; wrapMode: Text.Wrap; font: said.font; onFontChanged: win.fit(); onWidthChanged: win.fit() }
             Image {
               id: face
               width: Style.space(40); height: width
@@ -414,8 +462,11 @@ Scope {
               Text {
                 id: said
                 width: parent.width
-                text: root.shown
-                textFormat: Text.PlainText
+                text: root.rich(root.shown)
+                textFormat: Text.StyledText
+                linkColor: Commons.Color.accent
+                onLinkActivated: function(url) { root.follow(url) }
+                HoverHandler { enabled: said.hoveredLink !== ""; cursorShape: Qt.PointingHandCursor }
                 wrapMode: Text.Wrap
                 maximumLineCount: root.maxRows; elide: Text.ElideRight
                 color: Qt.darker(Commons.Color.notifications.text, 1.15)

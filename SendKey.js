@@ -13,7 +13,7 @@ function parse(text) {
 }
 
 function normal(key) {
-  var parts = String(key).toLowerCase().trim().split("+").map(function (p) { return ALIASES[p] || p })
+  var parts = String(key).toLowerCase().trim().split("+").map(function (p) { p = p.trim(); return ALIASES.hasOwnProperty(p) ? ALIASES[p] : p })
   var held = MODIFIERS.filter(function (m) { return parts.indexOf(m) >= 0 })
   var rest = parts.filter(function (p) { return p && MODIFIERS.indexOf(p) < 0 })
   return rest.length === 1 ? held.concat(rest).join("+") : ""
@@ -23,7 +23,7 @@ function normal(key) {
 // separates alternatives with ", ". Without one it sends with Enter.
 function fromBeeper(config) {
   var saved = (parse(config).keybindings || {}).SEND_MESSAGE
-  if (saved && saved.keys) saved = saved.disabled ? "" : saved.keys.join(", ")
+  if (saved && saved.keys) saved = saved.disabled ? "" : [].concat(saved.keys).join(", ")
   var keys = String(saved || "").split(", ").map(normal).filter(function (k) { return k })
   return keys.length && keys[0] !== "disabled" && keys[0] !== "default" ? keys : ["enter"]
 }

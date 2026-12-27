@@ -54,12 +54,15 @@ make_dir() {
   printf '%s\n' "${new[@]}" >>"$STATE/folders"
 }
 
-# Keeps a file as it was before the first install.
+exists() { [[ -e $1 || -L $1 ]]; }
+
+# Keeps a file as it was before the first install. One that is replaced is kept
+# as it is, link or not; of one that is edited (-L), what it says.
 keep_original() {
   local copy=$STATE/original$1
-  [[ -e $1 && ! -e $copy ]] || return 0
+  if ! exists "$1" || exists "$copy"; then return 0; fi
   mkdir -p "${copy%/*}"
-  cp -pP "$1" "$copy"
+  cp -p "${2:--P}" "$1" "$copy"
 }
 
 # jq edit that keeps the file's mode and skips it when nothing changes.
@@ -70,7 +73,7 @@ edit_json() {
   tmp=$(mktemp)
   jq "$@" "$file" >"$tmp"
   if [[ $(jq -S . "$file") != "$(jq -S . "$tmp")" ]]; then
-    keep_original "$file"
+    keep_original "$file" -L
     cat "$tmp" >"$file"
   fi
   rm "$tmp"
@@ -107,7 +110,7 @@ add_require() {
     sed -i "s/^$OLD_REQUIRE\$/$REQUIRE/" "$HYPR/hyprland.lua"
     return
   fi
-  keep_original "$HYPR/hyprland.lua"
+  keep_original "$HYPR/hyprland.lua" -L
   printf '\n%s\n' "$REQUIRE" >>"$HYPR/hyprland.lua"
 }
 
@@ -222,10 +225,12 @@ uninstall() {
     edit_json "$SHELL_JSON" --arg id "$PLUGIN" 'del(.bar.layout[][] | objects | select(.id? == $id) | .liveTheming)'
     restore_json "$SHELL_JSON"
   fi
-  before=$(jq -c .launch_app_minimized "$STATE/original$BEEPER_CONFIG" 2>/dev/null) || before=null
-  edit_json "$BEEPER_CONFIG" --argjson before "${before:-null}" \
-    'if $before == null then del(.launch_app_minimized) else .launch_app_minimized = $before end'
-  restore_json "$BEEPER_CONFIG"
+  # Without an original it said so already, and was not changed.
+  if [[ -f $STATE/original$BEEPER_CONFIG ]]; then
+    edit_json "$BEEPER_CONFIG" --slurpfile before "$STATE/original$BEEPER_CONFIG" \
+      'del(.launch_app_minimized) + ($before[0] | with_entries(select(.key == "launch_app_minimized")))'
+    restore_json "$BEEPER_CONFIG"
+  fi
 
   for link in "${LINKS[@]}"; do
     target=${link#* }
@@ -241,7 +246,7 @@ uninstall() {
 
   # Files of the user's own that ours took the place of.
   for target in "${LINKS[@]#* }" "$DESKTOP" "$css"; do
-    [[ -e $STATE/original$target && ! -e $target && ! -L $target ]] && cp -pP "$STATE/original$target" "$target"
+    exists "$STATE/original$target" && ! exists "$target" && cp -pP "$STATE/original$target" "$target"
   done
   if [[ -f $STATE/folders ]]; then
     while read -r dir; do rmdir "$dir" 2>/dev/null || true; done < <(sort -ur "$STATE/folders")
@@ -305,12 +310,16 @@ done
 "$HERE/bin/render-theme" "$CURRENT" "$CURRENT/beeper.css"
 
 [[ -z $LIVE ]] || edit_json "$SHELL_JSON" --arg id "$PLUGIN" --argjson live "$LIVE" '(.bar.layout[][] | objects | select(.id == $id)).liveTheming = $live'
+make_dir "${BEEPER_CONFIG%/*}"
 edit_json "$BEEPER_CONFIG" '.launch_app_minimized = true'
 
 # App launcher and beeper:// links.
 make_dir "${DESKTOP%/*}"
 grep -qs "^Exec=$HOME/.local/bin/beeper-omarchy" "$DESKTOP" || keep_original "$DESKTOP"
-sed "s|^Exec=.*|Exec=$HOME/.local/bin/beeper-omarchy open %U|" /usr/share/applications/beeper.desktop >"$DESKTOP"
+while IFS= read -r line; do
+  [[ $line != Exec=* ]] || line="Exec=$HOME/.local/bin/beeper-omarchy open %U"
+  printf '%s\n' "$line"
+done </usr/share/applications/beeper.desktop >"$DESKTOP"
 
 for target in "${COPIES[@]}"; do cp "$HERE/systemd/${target##*/}" "$target"; done
 
