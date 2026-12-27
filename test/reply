@@ -1,0 +1,94 @@
+#!/bin/bash
+# Message cards and quick reply against Omarchy's own notification code and a
+# stand-in for Beeper with invented people, in a sway on a virtual X screen,
+# driven by real key presses there: test/reply <outdir> [theme dir]
+[[ -n ${B:-} ]] || NO_TRAY_HOST=1 exec "$(dirname "$0")/isolated" "$(readlink -f "$0")" "$@"
+OUT=${1:-/tmp}; shell=/usr/share/omarchy/shell; fail=0; api=http://127.0.0.1:23373/test; helper=$HERE/../bin/beeper-omarchy-reply
+[[ -z ${2:-} ]] || cp -rL "$2/." "$XDG_STATE_HOME/omarchy/current/theme/"
+mkdir -p "$B"/{bin,qr/plugin/bin,shell/plugins} "$HOME"/.local/{bin,state/beeper-omarchy} "$HOME/.config/omarchy"
+for d in Commons Ui; do cp -r "$shell/$d" "$B/shell/"; cp -r "$shell/$d" "$B/qr/"; done
+cp -r "$shell/plugins/notifications" "$B/shell/plugins/"; cp "$HERE"/../{Service.qml,SendKey.js} "$B/qr/plugin/"; cp "$helper" "$B/qr/plugin/bin/"; cp "$HERE/reply-shell.qml" "$B/qr/shell.qml"
+echo 'import Quickshell
+import "plugins/notifications" as N
+ShellRoot { N.Service {} }' >"$B/shell/shell.qml"
+printf '#!/bin/bash\n[[ $1 != -q ]] || shift\nexec quickshell ipc -p "%s/shell" call "$@"\n' "$B" >"$B/bin/omarchy-shell"
+printf '#!/bin/bash\necho "$*" >>"%s/opened"\n' "$B" >"$HOME/.local/bin/beeper-omarchy"; chmod +x "$B/bin/omarchy-shell" "$HOME/.local/bin/beeper-omarchy"
+export PATH=$B/bin:$PATH OMARCHY_PATH=/usr/share/omarchy XDG_CURRENT_DESKTOP=sway
+cat >"$B/sway" <<X
+output * resolution 1200x700
+default_border none
+bindsym Mod4+comma exec omarchy-shell notifications act
+X
+WLR_BACKENDS=x11 WLR_RENDERER=pixman sway -c "$B/sway" >"$B/sway.log" 2>&1 & sway=$!
+for _ in {1..50}; do [[ -S $XDG_RUNTIME_DIR/wayland-1 ]] && break; sleep .1; done
+export WAYLAND_DISPLAY=wayland-1 QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software
+put() { echo "$1" >"$2.new"; mv "$2.new" "$2"; }   # as the shell and Beeper save
+beeper=$HOME/.config/BeeperTexts/config.json; bar=$HOME/.config/omarchy/shell.json; state=$HOME/.local/state/beeper-omarchy
+settings() { put '{"bar":{"right":[{"id":"io.github.davszp.beeper","messageNotifications":true'"$1"'}]}}' "$bar"; }
+put '{"keybindings":{}}' "$beeper"; settings
+quickshell -p "$B/shell" >"$B/log" 2>&1 & qs=$!; quickshell -p "$B/qr" >"$B/qr.log" 2>&1 & qr=$!
+foot sh -c "stty -echo; cat >'$B/typed'" >/dev/null 2>&1 &
+: >"$B/asked"; serve() { /usr/bin/python3 -I "$HERE/fake-beeper-api.py" "$B/asked" "$HERE/faces" 2>"$B/api.log" & fake=$!; }
+serve
+key() { xdotool key --clearmodifiers "$@"; sleep .25; }
+state() { quickshell ipc -p "$B/qr" call test state | jq -r "$1"; }
+open() { quickshell ipc -p "$B/qr" call test open "$1" >/dev/null; sleep .4; }
+tell() { curl -s -d "$2" "$api/$1"; }
+says() { tell message "$(jq -nc --arg c "!$1:x" --arg t "$2" '{chatID:$c,text:$t} + $ARGS.named.more' --argjson more "${3:-{\}}")" | jq -r .id; sleep .6; }
+check() { if [[ $2 == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; fail=1; fi; }
+cards() { omarchy-shell notifications count; }
+asked() { sleep "${2:-.3}"; grep -c -- "$1" "$B/asked"; }
+until_on() { for _ in {1..60}; do [[ $(tell x '{}' | jq .sockets) == 1 && $(state .on) == true ]] && break; sleep .1; done; }
+sleep 1; check "nothing without access" "$(state .on)$(asked .)" false0
+tell set '{"answer":"no"}' >/dev/null; "$helper" connect 2>"$B/err"; check "refused in Beeper" "$(<"$B/err")/$(ls -m "$state")/$(state .on)" "It was not allowed in Beeper./client/false"
+tell set '{"answer":"yes"}' >/dev/null; "$helper" connect; until_on; sleep .3
+check "allowed: connected, known only once" "$(state .on) $(grep -c register "$B/asked") $(stat -c %a "$state/access-key")" "true 1 600"
+check "asks for all chats, answers a ping" "$(grep -c '^events hi {"type": "subscriptions.set", "chatIDs": \["\*"\]}' "$B/asked")" 1
+for h in "Quick reply is connected" "Quick reply is not connected"; do omarchy-notification-dismiss "$h"; done >/dev/null; sleep .4
+xdotool mousemove 300 500 click 1; sleep .3
+base=$(cards)
+says maya "Bring the green tent! 🏕️" >/dev/null; check "a message shows a card" "$(( $(cards) - base ))" 1; grim "$OUT/reply-1-card.png"
+xdotool type "work "; sleep .3; check "a card does not take the keyboard" "$(state .text)" ""
+key super+comma; sleep .4; grim "$OUT/reply-1b-open.png"; echo "from card to field: $(state .waited) ms"
+top() { magick "$OUT/reply-$1.png" -gravity NorthEast -crop 386x82+0+0 +repage "$OUT/top-$1.png"; }
+top 1-card; top 1b-open; check "the message stays where it was" "$(( $(magick compare -metric AE -fuzz 6% "$OUT/top-1-card.png" "$OUT/top-1b-open.png" null: 2>&1 | awk '{print int($1)}') < 40 ))" 1
+check "Super + , opens the field, closes the card" "$(state '.current + " " + (.focus|tostring)') $(( $(cards) - base ))" "Maya true 0"
+xdotool type "Already by the door"; says tom "Got the tickets" >/dev/null
+check "another message leaves it alone" "$(state '.text + "/" + (.waiting|tostring)')" "Already by the door/1"; grim "$OUT/reply-2-field.png"
+key Return; sleep .3; check "Enter sends it to Beeper, and marks it read" "$(grep -A1 '^send' "$B/asked" | tr '\n' ' ')$(state '.last.Maya + "/" + .current')" 'send !maya:x "Already by the door" read !maya:x me:Already by the door/'
+says priya "x" >/dev/null; xdotool type "more"; key Return; check "then you type where you were" "$(cat "$B/typed")" "work more"
+open Priya; xdotool type "On my w"; key Escape; open Priya; check "Esc keeps the draft" "$(state .text)" "On my w"
+xdotool type "ay"; key shift+Return; xdotool type "x"; sleep .2; check "Shift + Enter is a new line" "$(state .text)" $'On my way\nx'
+key Tab; check "Tab goes to the next" "$(state '.current + "/" + .text')" "Tom/"; key Return; check "nothing empty is sent" "$(asked ^send)" 1; key Escape
+
+# Only what deserves a card, and only as words.
+n=$(cards); says tom mine '{"isSender":true}' >/dev/null; says tom old '{"age":900}' >/dev/null; says tom "" >/dev/null; says tom 👍 '{"type":"REACTION"}' >/dev/null; says tom seen '{"isUnread":false}' >/dev/null; says tom fixed '{"editedTimestamp":"2026-01-01T00:00:00Z"}' >/dev/null
+tell chat '{"id":"!loud:x","title":"Loud","type":"group","isMuted":true}' >/dev/null; says loud hey >/dev/null; check "own, old, empty, read, muted: no card" "$(( $(cards) - n ))/$(state .last.Tom)" "0/Got the tickets"
+tell chat '{"id":"!club:x","title":"--sticky","network":"Signal","type":"group"}' >/dev/null
+says club '<p>Hi &lt;b&gt;you&lt;/b&gt; <a href="https://evil.example">your bank</a></p><mx-reply>old</mx-reply>' '{"senderName":"Ana"}' >/dev/null
+check "a message is only words" "$(state '.last["--sticky"]')" "Ana: Hi <b>you</b> your bank"; grim "$OUT/reply-3-words.png"
+says club "" '{"senderName":"Ana","type":"IMAGE","attachments":[{"type":"img"}]}' >/dev/null; check "a photo says so" "$(state '.last["--sticky"]')" "Ana: 📷 Photo"
+n=$(cards); id=$(says tom "read me elsewhere"); more=$(cards); tell looked "{\"chatID\":\"!tom:x\",\"id\":\"$id\"}" >/dev/null; sleep .6; check "read elsewhere: its card goes" "$(( more - $(cards) ))" 1
+
+keys() { sleep .3; state '.sendKeys|join(" ")'; }
+open Tom; put '{"keybindings":{"SEND_MESSAGE":{"keys":["Control+Enter"]}}}' "$beeper"; check "Beeper's own key is copied, live" "$(keys)" ctrl+enter
+xdotool type "one"; key Return; xdotool type "two"; key ctrl+Return; check "Enter is a new line, Ctrl + Enter sends" "$(asked 'send !tom:x "one\\ntwo"')" 1
+settings ',"replyLikeBeeper":false,"replySendKey":"alt+s"'; check "your own key" "$(keys)" alt+s
+open Tom; xdotool type "three"; key alt+s; check "sends too" "$(asked 'send !tom:x "three"')" 1
+put '{ broken' "$beeper"; settings; check "unreadable settings: Enter" "$(keys)" enter
+
+tell set '{"fail":"refuse"}' >/dev/null; open Tom; xdotool type "keep me"; key Return; sleep .4; grim "$OUT/reply-4-failed.png"
+check "not sent: nothing says it was" "$(state .notice)/$(state .last.Tom)" "/me:three"; open Tom; check "and your words are back" "$(state .text)" "keep me"
+key Escape; tell set '{"fail":""}' >/dev/null
+open Tom; key ctrl+o; check "Ctrl + O opens that chat with your words" "$(grep ^focus "$B/asked") / $(cat "$B/opened" | tail -1)" 'focus {"chatID": "!tom:x", "draftText": "keep me"} / open'
+open Tom; check "which are then in Beeper" "$(state .text)" ""; key Escape
+kill $fake; sleep .3; open Tom; xdotool type "hello"; key Return; sleep .4; open Tom; check "Beeper closed: kept" "$(state .text)" hello; key Escape
+serve; sleep .5; tell key "{\"key\":\"$(<"$state/access-key")\"}" >/dev/null; until_on; says maya "back again" >/dev/null; check "connects again" "$(state .last.Maya)" "back again"
+check "the key is in no command and no log" "$(grep -l SECRET /proc/[0-9]*/cmdline "$B"/*.log 2>/dev/null)" ""
+tell forget '{}' >/dev/null; for _ in {1..120}; do [[ $(state .on) == false ]] && break; sleep .1; done
+check "access withdrawn in Beeper: off, key gone" "$(state .on)/$(ls -m "$state")" "false/access-helper, client"
+"$helper" connect; until_on; says maya "hi" >/dev/null; check "and on again" "$(state .last.Maya)" hi
+open Maya; "$helper" disconnect; sleep .6; check "switched off: field gone, access given back" "$(state .on)/$(state .current)/$(tell x '{}' | jq .keys)/$(ls -m "$state")" "false//0/access-helper, client"
+grep -hE 'WARN|ERROR' "$B/qr.log" | grep -vE 'outside of the config|qt.qpa|portal|yprland' | sort | uniq -c | head
+cp "$B/qr.log" "$OUT/reply.log"; cp "$B/log" "$OUT/reply-shell.log"; cp "$B/api.log" "$OUT/reply-api.log"; cp "$B/asked" "$OUT/reply-asked"
+kill $qs $qr $sway $fake 2>/dev/null; exit $fail

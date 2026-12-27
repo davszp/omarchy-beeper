@@ -34,7 +34,14 @@ Panel {
     onTextChanged: root.marker.reread()
   }
   readonly property bool ready: parseInt(marker.text) === Model.SETUP
-  readonly property bool working: progress.text.trim() === "working"
+  readonly property bool working: progress.text.trim() === "working" || (asked === "replyOn" && asking.text.trim() === "working")
+  // Quick reply's access to Beeper, which bin/beeper-omarchy-reply asks for.
+  readonly property WatchedFile access: WatchedFile { path: Quickshell.env("HOME") + "/.local/state/beeper-omarchy/connected" }
+  readonly property WatchedFile asking: WatchedFile {
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/beeper-omarchy.access"
+    onTextChanged: { root.access.reread(); if (text.trim() === "done" && root.asked === "replyOn") root.asked = "" }
+  }
+  readonly property string replyFailure: /^failed: /.test(asking.text) ? asking.text.trim().slice(8) : ""
   readonly property string failure: /^failed: /.test(progress.text) ? progress.text.trim().slice(8) : ""
 
   // "" is the settings; the others ask something, see Model.page.
@@ -58,6 +65,10 @@ Panel {
       save("liveTheming", name === "liveOn")
       asked = ""
       if (running) Quickshell.execDetached([command, "restart"])
+    } else if (name === "replyOn") {
+      // Counts once Beeper has allowed it, see isOn.
+      save("messageNotifications", true)
+      Quickshell.execDetached([folder + "bin/beeper-omarchy-reply", "connect"])
     } else if (name === "uninstall") {
       close()
       Quickshell.execDetached(["bash", folder + "install", "--uninstall"])
@@ -88,6 +99,7 @@ Panel {
   }
 
   function isOn(key) {
+    if (key === "messageNotifications" && access.text.trim() !== "yes") return false
     var row = Model.settings.find(s => s.key === key)
     return row && row.off ? setting(key, false) === true : setting(key, true) !== false
   }
@@ -128,13 +140,17 @@ Panel {
     else recording = true
   }
 
-  // Live theming is explained before it changes.
+  // What gives control over Beeper is explained first.
   function flip(key) {
-    if (key === "liveTheming") asked = isOn(key) ? "liveOff" : "liveOn"
+    if (key === "messageNotifications") {
+      if (!isOn(key)) { asked = "replyOn"; return }
+      toggleSetting(key)
+      Quickshell.execDetached([folder + "bin/beeper-omarchy-reply", "disconnect"])
+    } else if (key === "liveTheming") asked = isOn(key) ? "liveOff" : "liveOn"
     else toggleSetting(key)
   }
 
-  onOpenedChanged: { cursor = -1; recording = false; asked = ""; marker.reread(); progress.reread(); launcher.reread() }
+  onOpenedChanged: { cursor = -1; recording = false; asked = ""; marker.reread(); progress.reread(); launcher.reread(); access.reread() }
   onRecordingChanged: recordingProblem = ""
 
   ShellIpc {
@@ -144,7 +160,7 @@ Panel {
     function toggle(): void { root.toggle() }
     function toggleSetting(key: string): string {
       if (!Model.settings.some(s => s.key === key)) return "unknown setting"
-      if (key === "liveTheming") return "ask in the panel"
+      if (key === "liveTheming" || key === "messageNotifications") return "ask in the panel"
       return root.toggleSetting(key) ? "saved" : "not saved"
     }
   }
@@ -236,6 +252,17 @@ Panel {
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             color: root.failure && !root.working ? Commons.Color.urgent : Qt.darker(Commons.Color.foreground, 1.5)
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
+          }
+
+          Text {
+            visible: root.pageName === "replyOn" && text !== ""
+            width: parent.width
+            text: root.working ? "Waiting for your answer in Beeper…" : root.replyFailure ? "That did not work: " + root.replyFailure : ""
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            color: root.replyFailure && !root.working ? Commons.Color.urgent : Qt.darker(Commons.Color.foreground, 1.5)
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
           }

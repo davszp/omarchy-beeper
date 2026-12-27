@@ -204,6 +204,8 @@ report() {
 }
 
 uninstall() {
+  # Quick reply gives its access to Beeper back, while Beeper can still hear it.
+  if [[ -f $STATE/access-helper ]]; then /usr/bin/python3 -I "$STATE/access-helper" disconnect || true; fi
   quit_beeper
   if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
     systemctl --user disable --now beeper-omarchy.path beeper-omarchy-cleanup.path 2>/dev/null || true
@@ -235,7 +237,7 @@ uninstall() {
   grep -qs "^Exec=$HOME/.local/bin/beeper-omarchy" "$DESKTOP" && rm "$DESKTOP"
   css=$HOME/.config/BeeperTexts/custom.css
   [[ -f $css ]] && head -n1 "$css" | grep -q beeper-omarchy && rm "$css"
-  rm -f "$CURRENT/beeper.css" "$RUNTIME"/beeper-omarchy.{live,lock,tray,setup,log}
+  rm -f "$CURRENT/beeper.css" "$RUNTIME"/beeper-omarchy.{live,lock,tray,setup,log,access,reply}
 
   # Files of the user's own that ours took the place of.
   for target in "${LINKS[@]#* }" "$DESKTOP" "$css"; do

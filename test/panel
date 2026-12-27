@@ -5,10 +5,11 @@
 OUT=${1:-/tmp}; shell=/usr/share/omarchy/shell
 [[ -z ${2:-} ]] || cp -rL "$2/." "$XDG_STATE_HOME/omarchy/current/theme/"
 mkdir -p "$B/shell" "$HOME/.local/bin"; for d in Commons Ui; do cp -r "$shell/$d" "$B/shell/"; done
-mkdir "$B/shell/plugin"; cp "$HERE"/../{*.qml,*.js,manifest.json,install} "$B/shell/plugin/"; cp "$HERE/panel-shell.qml" "$B/shell/shell.qml"
+mkdir -p "$B/shell/plugin/bin"; cp "$HERE"/../{*.qml,*.js,manifest.json,install} "$B/shell/plugin/"; cp "$HERE/panel-shell.qml" "$B/shell/shell.qml"
 printf '#!/bin/bash\necho "$*" >>"%s/commands"\n' "$B" >"$HOME/.local/bin/beeper-omarchy"; chmod +x "$HOME/.local/bin/beeper-omarchy"; touch "$B/commands"
 marker=$HOME/.local/state/beeper-omarchy/installed; status=$XDG_RUNTIME_DIR/beeper-omarchy.setup
 printf '#!/bin/bash\necho "install $*" >>"%s/commands"\n' "$B" >"$B/shell/plugin/install"
+printf '#!/bin/bash\necho "reply $*" >>"%s/commands"\n' "$B" >"$B/shell/plugin/bin/beeper-omarchy-reply"; chmod +x "$B/shell/plugin/bin/beeper-omarchy-reply"; asking=$XDG_RUNTIME_DIR/beeper-omarchy.access
 echo 'output * resolution 1000x700' >"$B/sway"
 WLR_BACKENDS=x11 WLR_RENDERER=pixman sway -c "$B/sway" >"$B/sway.log" 2>&1 & sway=$!
 for _ in $(seq 50); do [[ -S $XDG_RUNTIME_DIR/wayland-1 ]] && break; sleep .1; done
@@ -40,12 +41,17 @@ for _ in 1 2 3; do call test move 0 1 >/dev/null; done; check "down to the unrea
 call test enter; check "others are kept" "$(saved)" '{"followTheme":true,"showUnreadDot":false}'
 sleep .3; grim "$OUT/panel-off.png"
 own() { saved | jq -r '"\(.replyLikeBeeper) \(.replySendKey)"'; }
-xdotool mousemove 5 690; key Down; key Return; check "notifications are off until switched on" "$(saved | jq -r .messageNotifications)" true
+xdotool mousemove 5 690; key Down; key Return; check "notifications are explained first" "$(call test page) $(saved | jq -r .messageNotifications)" "replyOn null"; sleep .2; grim "$OUT/panel-reply.png"
+key Down; key Return; check "then Beeper is asked" "$(cat "$B/commands")" "reply connect"; echo working >"$asking"; sleep .3; grim "$OUT/panel-reply-wait.png"; key Return; check "once" "$(wc -l <"$B/commands")" 1
+echo "failed: It was not allowed in Beeper." >"$asking"; sleep .3; check "a no is shown" "$(call test page)" replyOn; grim "$OUT/panel-reply-no.png"
+echo yes >"${marker%/*}/connected"; echo "done" >"$asking"; sleep .4; check "a yes switches it on" "$(call test page)/$(saved | jq -r .messageNotifications)" "/true"
+for _ in 1 2 3 4 5; do key Down; done; key Down; : >"$B/commands"
 key Down; key Return; check "your own send key" "$(own)" "false null"
 key Down; key Return; grim "$OUT/panel-record.png"; key x; check "a letter alone is refused" "$(own)" "false null"; grim "$OUT/panel-refused.png"
 key ctrl+Return; check "the keys pressed are saved" "$(own)" "false ctrl+enter"; grim "$OUT/panel-own.png"
 key Return; key Escape; check "Esc keeps it, and the panel open" "$(own) $(grep -oE 'OPEN (true|false)' "$B/log" | tail -1)" "false ctrl+enter OPEN true"
 key Up; key Return; check "back to Beeper's" "$(own)" "true ctrl+enter"
+check "asked for by name too" "$(call $ID toggleSetting messageNotifications)" "ask in the panel"
 check "down to Open" "$(call test move 0 1)" 7; check "right to Quit" "$(call test move 1 0)" 8; check "stays" "$(call test move 0 1)" 8
 check "up from Quit" "$(call test move 0 -1)" 6
 down() { for _ in 1 2 3 4 5 6 7 8 9; do call test move 0 1 >/dev/null; done; }
@@ -54,6 +60,7 @@ for _ in 1 2 3; do call test move 0 -1 >/dev/null; done; key Return; check "live
 key Down; key Return; check "then saved, and Beeper restarts" "$(call test page)$(saved | jq -c .liveTheming) $(cat "$B/commands")" "true restart"; : >"$B/commands"
 down; key Right; key Right; key Return; check "uninstall asks too" "$(call test page)" uninstall; grim "$OUT/panel-uninstall.png"
 key Down; key Right; key Return; check "and can be cancelled" "$(call test page)/$(cat "$B/commands")" "/"
+for _ in 1 2 3 4 5 6 7 8 9; do call test move 0 -1 >/dev/null; done; for _ in 1 2 3 4 5; do call test move 0 1 >/dev/null; done; call test enter; check "off gives the access back" "$(saved | jq -r .messageNotifications) $(cat "$B/commands")" "false reply disconnect"; : >"$B/commands"
 down; call test enter; sleep .5
 check "Open runs the command" "$(cat "$B/commands")" open
 check "and closes the panel" "$(grep -oE 'OPEN (true|false)' "$B/log" | tail -1)" "OPEN false"

@@ -3,7 +3,7 @@
 # as it was, byte for byte. Runs apart from the real session and its Beeper.
 if [[ ${1:-} != "--inside" ]]; then
   exec env -u HYPRLAND_INSTANCE_SIGNATURE -u XDG_STATE_HOME -u XDG_CONFIG_HOME -u WAYLAND_DISPLAY -u DISPLAY \
-    unshare -r --pid --fork --mount-proc "$(readlink -f "$0")" --inside
+    unshare -r -n --pid --fork --mount-proc "$(readlink -f "$0")" --inside
 fi
 here=$(dirname "$(dirname "$(readlink -f "$0")")"); id=io.github.davszp.beeper; theme=$HOME/.local/state/omarchy/current/theme/colors.toml
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0
@@ -57,4 +57,15 @@ for f in omarchy/shell.json BeeperTexts/config.json; do jq '.later = 1' "$HOME/.
 go --uninstall
 got=$(cat "$HOME/.config/hypr/hyprland.lua"; ls "$HOME/.config/omarchy/themed"; jq -c . "$HOME/.config/BeeperTexts/config.json"; jq -c .later "$HOME/.config/omarchy/shell.json"; grep -rl --exclude-dir=plugins --exclude=shell.json beeper "$HOME" | wc -l)
 if [[ $got == $'-- mine\n-- added later\nother.tpl\n{"zoom":1,"b":2,"later":1}\n1\n0' ]]; then echo "ok   later changes by the user stay"; else echo "FAIL later changes: $got"; fail=1; fi
+
+# Quick reply's access is given back, also when the plugin's folder is gone.
+ip link set lo up; /usr/bin/python3 -I "$here/test/fake-beeper-api.py" "$T/asked" "$T" & sleep .5
+for how in uninstall removed; do
+  home "reply-$how"; if [[ $how == removed ]]; then cp -a "$HOME" "$T/keep"; remove; before=$(snap); rm -rf "$HOME"; mv "$T/keep" "$HOME"; else before=$(snap); fi
+  go --no-live-theming; mv "$HOME/.local/bin/beeper-omarchy" "$T/link"; ln -s /usr/bin/true "$HOME/.local/bin/beeper-omarchy"   # no real Beeper
+  "$(plugin)/bin/beeper-omarchy-reply" connect 2>/dev/null; mv -f "$T/link" "$HOME/.local/bin/beeper-omarchy"; had=$(curl -s -d '{}' http://127.0.0.1:23373/test/x | jq .keys); mkfifo "$HOME/run/beeper-omarchy.reply"
+  if [[ $how == removed ]]; then remove; CLEANUP_WAIT=0 bash "$HOME/.local/state/beeper-omarchy/cleanup" --if-removed >/dev/null; else go --uninstall; fi
+  same "quick reply, $how: nothing left" "$before"
+  got="$had $(curl -s -d '{}' http://127.0.0.1:23373/test/x | jq .keys)"; [[ $got == "1 0" ]] && echo "ok   and its access given back" || { echo "FAIL access: $got"; fail=1; }
+done
 exit $fail

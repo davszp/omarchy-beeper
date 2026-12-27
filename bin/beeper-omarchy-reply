@@ -1,0 +1,475 @@
+#!/usr/bin/python3 -I
+
+# omarchy:summary=Message cards and quick reply: the connection to Beeper
+# omarchy:args=<connect | disconnect | run>
+# omarchy:hidden=true
+
+# Talks to the interface Beeper offers to other programs on this computer.
+#
+# - "connect" asks for access. Beeper shows its own window, and only a yes there
+#   gives this helper a key. "disconnect" takes the key back.
+# - "run" is started by Service.qml. New messages go out and replies come in
+#   over its own two pipes, a line of JSON each. Nothing is logged or stored.
+# - The key can read and send messages. It is in a file only you can read, and
+#   goes nowhere but to a Beeper that runs under your own account.
+
+import base64
+import hashlib
+import html.parser
+import http.client
+import json
+import os
+import re
+import secrets
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+from datetime import datetime, timezone
+
+HOST, PORT = "127.0.0.1", 23373
+NAME = "Omarchy quick reply"
+STATE = os.path.expanduser("~/.local/state/beeper-omarchy")
+KEY, CONNECTED, CLIENT, COPY = (f"{STATE}/{name}" for name in ("access-key", "connected", "client", "access-helper"))
+STATUS = f"{os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}'}/beeper-omarchy.access"
+APPROVAL = 130  # Beeper gives up after 120 seconds
+FRESH = 300  # older messages, such as after a night asleep, only show in Beeper
+LONGEST = 500
+PICTURES = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"RIFF")
+
+
+class Refused(Exception):
+    """Beeper does not accept the key."""
+
+
+class Problem(Exception):
+    """Something to tell the user."""
+
+
+# --- Beeper ---------------------------------------------------------------
+
+
+def dial(timeout):
+    sock = socket.create_connection((HOST, PORT), timeout)
+    # Another user of this computer could be waiting here while Beeper is closed.
+    with open("/proc/net/tcp") as table:
+        rows = [line.split() for line in table][1:]
+    owners = {int(row[7]) for row in rows if row[3] == "0A" and int(row[1].split(":")[1], 16) == PORT}
+    if owners != {os.getuid()}:
+        sock.close()
+        raise ConnectionRefusedError("not your Beeper")
+    return sock
+
+
+def ask(method, path, body=None, key=None, timeout=15):
+    connection = http.client.HTTPConnection(HOST, PORT, timeout=timeout)
+    connection.sock = dial(timeout)
+    headers = {"Accept": "application/json"}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        body = json.dumps(body)
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    try:
+        connection.request(method, path, body, headers)
+        answer = connection.getresponse()
+        text = answer.read()
+    finally:
+        connection.close()
+    if answer.status == 401:
+        raise Refused
+    try:
+        data = json.loads(text or b"{}")
+    except ValueError:
+        data = {}
+    if answer.status >= 400:
+        raise Problem(str(data.get("message") or data.get("error_description") or data.get("error") or f"error {answer.status}"))
+    return data
+
+
+class Events:
+    """The WebSocket on which Beeper reports what changes."""
+
+    def __init__(self, key):
+        self.sock = dial(10)
+        self.file = self.sock.makefile("rb")
+        nonce = base64.b64encode(secrets.token_bytes(16)).decode()
+        self.sock.sendall((f"GET /v1/ws HTTP/1.1\r\nHost: {HOST}:{PORT}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                           f"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {nonce}\r\nAuthorization: Bearer {key}\r\n\r\n").encode())
+        status = self.file.readline().split()
+        while self.file.readline().strip():
+            pass
+        if status[1:2] == [b"401"]:
+            raise Refused
+        if status[1:2] != [b"101"]:
+            raise ConnectionError("no event connection")
+        self.sock.settimeout(None)
+
+    def write(self, kind, data):
+        mask = secrets.token_bytes(4)
+        size = struct.pack("!B", 0x80 | len(data)) if len(data) < 126 else struct.pack("!BH", 0x80 | 126, len(data))
+        self.sock.sendall(bytes([0x80 | kind]) + size + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def exactly(self, count):
+        data = self.file.read(count)
+        if len(data) < count:
+            raise ConnectionError("Beeper hung up")
+        return data
+
+    def __iter__(self):
+        message = b""
+        while True:
+            first, second = self.exactly(2)
+            size = second & 0x7F
+            if size > 125:
+                size = int.from_bytes(self.exactly(2 if size == 126 else 8))
+            if size + len(message) > 64 << 20:
+                raise ConnectionError("message too large")
+            data, kind = self.exactly(size), first & 0x0F
+            if kind == 8:
+                return
+            if kind == 9:
+                self.write(10, data)
+            elif kind < 3:
+                message += data
+                if first & 0x80:
+                    yield json.loads(message)
+                    message = b""
+
+
+# --- Access ---------------------------------------------------------------
+
+
+def read(path):
+    try:
+        with open(path) as file:
+            return file.read().strip()
+    except OSError:
+        return ""
+
+
+def store(path, text):
+    with open(os.open(f"{path}.new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
+        file.write(text)
+    os.replace(f"{path}.new", path)
+
+
+def forget():
+    for path in (CONNECTED, KEY):
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+
+
+def connect():
+    subprocess.Popen([os.path.expanduser("~/.local/bin/beeper-omarchy"), "open"], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(120):
+        try:
+            ask("GET", "/v1/info", timeout=2)
+            break
+        except OSError:
+            time.sleep(0.25)
+    else:
+        raise Problem("Beeper did not answer. Open it and try again.")
+
+    # Beeper never visits this address: the answer comes back on this request.
+    back = f"http://{HOST}/omarchy-quick-reply"
+    client = read(CLIENT)
+    if not client:
+        client = ask("POST", "/oauth/register", {
+            "client_name": NAME, "redirect_uris": [back], "grant_types": ["authorization_code"], "response_types": ["code"],
+            "scope": "read write", "token_endpoint_auth_method": "none"})["client_id"]
+        store(CLIENT, client)
+    proof, state = secrets.token_urlsafe(48), secrets.token_urlsafe(16)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).rstrip(b"=").decode()
+    try:
+        answer = ask("POST", "/oauth/authorize/callback", {
+            "clientInfo": {"name": NAME, "clientID": client}, "scopes": ["read", "write"], "scope": "read write",
+            "redirectUri": back, "state": state, "codeChallenge": challenge, "codeChallengeMethod": "S256"}, timeout=APPROVAL)
+    except TimeoutError:
+        raise Problem("Nobody answered in Beeper.") from None
+    if answer.get("error") == "access_denied":
+        raise Problem("It was not allowed in Beeper.")
+    if not answer.get("code") or answer.get("state") != state:
+        raise Problem("Nobody answered in Beeper, or it could not give access.")
+    key = ask("POST", "/oauth/token", {"grant_type": "authorization_code", "code": answer["code"], "code_verifier": proof,
+                                       "client_id": client})["access_token"]
+    # Kept for an uninstall that runs when the plugin's folder is already gone.
+    shutil.copyfile(os.path.realpath(__file__), COPY)
+    store(KEY, key)
+    store(CONNECTED, "yes")
+
+
+def disconnect():
+    key = read(KEY)
+    forget()
+    if key:
+        try:
+            ask("POST", "/oauth/revoke", {"token": key}, timeout=5)
+        except (OSError, Problem, Refused):
+            print("Beeper is not running, so the key was only deleted here.", file=sys.stderr)
+
+
+def notify(headline, text):
+    subprocess.run(["omarchy-notification-send", "-g", "󰍡", headline, text], check=False)
+
+
+# --- Messages -------------------------------------------------------------
+
+
+class Plain(html.parser.HTMLParser):
+    """Beeper sends message text as HTML. Only the words are wanted."""
+
+    HIDDEN, LINES = {"mx-reply", "script", "style"}, {"p", "div", "li", "blockquote", "pre", "tr", "h1", "h2", "h3", "h4", "h5", "h6"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self.hidden = [], 0
+
+    def line(self):
+        if self.out and not self.out[-1].endswith("\n"):
+            self.out.append("\n")
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.HIDDEN:
+            self.hidden += 1
+        elif tag == "br":
+            self.out.append("\n")
+        elif tag == "img":
+            self.out.append(dict(attrs).get("alt") or "")
+        elif tag in self.LINES:
+            self.line()
+
+    def handle_endtag(self, tag):
+        if tag in self.HIDDEN:
+            self.hidden = max(0, self.hidden - 1)
+        elif tag in self.LINES:
+            self.line()
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self.out.append(data)
+
+
+def plain(text):
+    parser = Plain()
+    parser.feed(text)
+    parser.close()
+    # Without the invisible characters that turn text around or hide it.
+    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]", "", "".join(parser.out))
+    return re.sub(r"\n{2,}", "\n", text).strip()
+
+
+def short(text, longest=LONGEST):
+    return text if len(text) <= longest else text[:longest].rstrip() + "…"
+
+
+def kind(attachment):
+    if attachment.get("isVoiceNote"):
+        return "🎤 Voice message"
+    if attachment.get("isSticker"):
+        return "Sticker"
+    if attachment.get("isGif"):
+        return "GIF"
+    name = plain(str(attachment.get("fileName") or ""))
+    return {"img": "📷 Photo", "video": "🎬 Video", "audio": "🎵 Audio"}.get(attachment.get("type"), f"📎 {name or 'File'}")
+
+
+def words(message):
+    text = plain(message.get("text") or "")
+    files = [kind(a) for a in message.get("attachments") or []]
+    if not files and message.get("type") == "LOCATION" and not text:
+        files = ["📍 Location"]
+    return short("\n".join(files + ([text] if text else [])))
+
+
+def age(message):
+    try:
+        sent = datetime.fromisoformat(message["timestamp"])
+    except (KeyError, ValueError):
+        return FRESH
+    return (datetime.now(timezone.utc) - sent).total_seconds()
+
+
+def quiet(chat):
+    if chat.get("isMuted") or chat.get("isArchived") or chat.get("isLowPriority"):
+        return True
+    try:
+        return datetime.fromisoformat((chat.get("snooze") or {})["snoozeUntil"]) > datetime.now(timezone.utc)
+    except (KeyError, ValueError, TypeError):
+        return False
+
+
+def path(*parts):
+    return "/v1/chats/" + "/".join(urllib.parse.quote(p, safe="") for p in parts)
+
+
+class Bridge:
+    def __init__(self, key):
+        self.key, self.lock = key, threading.Lock()
+        self.seen, self.waiting, self.pictures = {}, {}, {}
+
+    def tell(self, **event):
+        with self.lock:
+            print(json.dumps(event), flush=True)
+
+    def ask(self, method, where, body=None, timeout=15):
+        return ask(method, where, body, self.key, timeout)
+
+    def picture(self, chat):
+        """A picture on this disk: the chat's, or the other person's."""
+        others = [p for p in (chat.get("participants") or {}).get("items") or [] if not p.get("isSelf")]
+        source = chat.get("imgURL") or (others[0].get("imgURL") if chat.get("type") == "single" and others else "") or ""
+        if source not in self.pictures:
+            found = source
+            try:
+                if source.startswith(("mxc://", "localmxc://")):
+                    found = self.ask("POST", "/v1/assets/download", {"url": source}, 3).get("srcURL") or ""
+                if found.startswith("file://"):
+                    found = urllib.parse.unquote(urllib.parse.urlparse(found).path)
+                with open(found if found.startswith("/") else "", "rb") as file:
+                    found = found if file.read(4).startswith(PICTURES) else ""
+            except (OSError, Problem, ValueError):
+                return ""
+            self.pictures[source] = found
+        return self.pictures[source]
+
+    def arrived(self, message):
+        name, chat_id = message.get("id"), message.get("chatID")
+        if not name or not chat_id or name in self.seen:
+            return
+        if (message.get("isSender") or message.get("isHidden") or message.get("isDeleted") or message.get("type") == "REACTION"
+                or message.get("editedTimestamp") or message.get("isUnread") is False or age(message) >= FRESH):
+            return
+        text = words(message)
+        if not text:  # not decrypted yet: it comes again
+            return
+        self.seen[name] = True
+        if len(self.seen) > 2000:
+            del self.seen[next(iter(self.seen))]
+        chat = self.ask("GET", path(chat_id))
+        if quiet(chat):
+            return
+        group = chat.get("type") == "group"
+        sender = short(plain(str(message.get("senderName") or "")), 40)
+        self.waiting[chat_id] = name
+        self.tell(type="message", chat=chat_id, name=short(plain(chat.get("title") or "") or sender or "Beeper", 80),
+                  platform=short(plain(chat.get("network") or ""), 40), text=f"{sender}: {text}" if group and sender else text,
+                  image=self.picture(chat), canReply=not chat.get("isReadOnly"))
+
+    def looked(self, chat_id):
+        """Read in Beeper or on the phone: its card can go."""
+        name = self.waiting.get(chat_id)
+        if name and self.ask("GET", path(chat_id, "messages", name)).get("isUnread") is False:
+            self.waiting.pop(chat_id, None)
+            self.tell(type="read", chat=chat_id)
+
+    def listen(self):
+        events = Events(self.key)
+        for event in events:
+            if event.get("type") == "ready":
+                events.write(1, json.dumps({"type": "subscriptions.set", "chatIDs": ["*"]}).encode())
+            elif event.get("type") == "subscriptions.updated":
+                self.tell(type="connected")
+            try:
+                if event.get("type") == "message.upserted":
+                    for message in event.get("entries") or []:
+                        self.arrived(message)
+                if event.get("type") in ("message.upserted", "chat.upserted"):
+                    self.looked(event.get("chatID"))
+            except (Problem, TimeoutError) as error:
+                print(f"beeper-omarchy-reply: {type(error).__name__}", file=sys.stderr)
+
+    def send(self, order):
+        try:
+            sent = self.ask("POST", path(order["chat"], "messages"), {"text": order["text"]}, 30)
+        except Problem as error:
+            return self.tell(type="sent", ref=order["ref"], ok=False, error=short(str(error), 200))
+        except Refused:
+            return self.tell(type="sent", ref=order["ref"], ok=False, error="Beeper no longer allows it.")
+        except TimeoutError:
+            return self.tell(type="sent", ref=order["ref"], ok=False, error="Beeper did not answer. Look in the chat before you send it again.")
+        except OSError:
+            return self.tell(type="sent", ref=order["ref"], ok=False, error="Beeper is not running.")
+        self.tell(type="sent", ref=order["ref"], ok=True)
+        self.waiting.pop(order["chat"], None)
+        self.ask("POST", path(order["chat"], "read"), {})
+        # Beeper took it. Whether the network did shows a little later.
+        for wait in (3, 12, 30):
+            time.sleep(wait)
+            status = (self.ask("GET", path(order["chat"], "messages", sent["pendingMessageID"])).get("sendStatus") or {}).get("status")
+            if status == "SUCCESS":
+                return None
+            if status == "FAIL_PERMANENT" or (status == "FAIL_RETRIABLE" and wait == 30):
+                return self.tell(type="undelivered", chat=order["chat"])
+
+    def open(self, order):
+        draft = {"draftText": order["text"]} if order.get("text") else {}
+        self.ask("POST", "/v1/focus", {"chatID": order["chat"], **draft})
+        self.tell(type="opened", chat=order["chat"])
+
+    def obey(self):
+        def attempt(order):
+            try:
+                {"send": self.send, "open": self.open}[order["do"]](order)
+            except (OSError, Problem, Refused, http.client.HTTPException) as error:
+                print(f"beeper-omarchy-reply: {order['do']}: {type(error).__name__}", file=sys.stderr)
+
+        for line in sys.stdin:
+            threading.Thread(target=attempt, args=(json.loads(line),), daemon=True).start()
+        os._exit(0)  # the shell is gone
+
+    def run(self):
+        threading.Thread(target=self.obey, daemon=True).start()
+        refused = 0
+        while True:
+            try:
+                self.listen()
+                refused = 0
+            except Refused:
+                refused += 1
+                if read(KEY) != self.key:  # there is a new one, or none
+                    return
+                # Once could be a Beeper that is still starting.
+                if refused == 3:
+                    forget()
+                    notify("Quick reply is off", "Beeper no longer allows it. Switch message notifications on again in the bar.")
+                    return
+            except (OSError, Problem, ValueError, http.client.HTTPException):
+                pass
+            time.sleep(3)
+
+
+def main():
+    command = sys.argv[1] if len(sys.argv) == 2 else ""
+    if command == "run":
+        key = read(KEY)
+        if key:
+            Bridge(key).run()
+        else:
+            forget()
+    elif command == "disconnect":
+        disconnect()
+    elif command == "connect":
+        os.umask(0o077)
+        store(STATUS, "working")
+        try:
+            connect()
+        except (Problem, Refused, OSError, KeyError, http.client.HTTPException) as error:
+            text = str(error) if isinstance(error, Problem) else "Beeper did not answer as expected."
+            store(STATUS, f"failed: {text}")
+            notify("Quick reply is not connected", text)
+            sys.exit(text)
+        store(STATUS, "done")
+        notify("Quick reply is connected", "New messages show here. Super and the comma key replies.")
+    else:
+        sys.exit("Usage: beeper-omarchy-reply <connect | disconnect | run>")
+
+
+main()

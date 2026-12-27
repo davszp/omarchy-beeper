@@ -5,12 +5,14 @@
   "version": "0.1.0",
   "author": "davszp",
   "license": "MIT",
-  "description": "Makes Beeper feel at home: opens instantly, follows the theme and font, shows unread messages in the bar.",
+  "description": "Makes Beeper feel at home: opens instantly, follows the theme and font, shows unread messages in the bar, and answers messages from their notification.",
   "kinds": [
-    "bar-widget"
+    "bar-widget",
+    "service"
   ],
   "entryPoints": {
-    "barWidget": "BarWidget.qml"
+    "barWidget": "BarWidget.qml",
+    "service": "Service.qml"
   },
   "barWidget": {
     "displayName": "Beeper",
@@ -69,7 +71,7 @@
       {
         "key": "messageNotifications",
         "type": "boolean",
-        "label": "Message notifications",
+        "label": "Message notifications (needs access, see README)",
         "defaultValue": false
       },
       {

@@ -56,9 +56,15 @@ Beeper is started without the remote control and picks up the theme when it star
 
 - **Bar.** `BarWidget.qml` is a bar widget. A dot shows while messages are unread, read from the tooltip of Beeper's tray icon.
   Left click opens Beeper, right click opens its settings: theme colors, font, font size, live theming and the dot can
-  each be switched off. **Message notifications**, off until switched on, are still a trial with invented chats (`trial/`). Their
-  quick reply sends with Beeper's own key, read from `SEND_MESSAGE` in
-  Beeper's `config.json`, or with one you record there. They are kept in the widget's entry in `~/.config/omarchy/shell.json`.
+  each be switched off.
+- **Message notifications and quick reply**, off until switched on. New messages show as Omarchy cards, and Super and the
+  comma key opens a reply field in the card. `Service.qml` draws it; `bin/beeper-omarchy-reply` is the connection to Beeper.
+  Muted, archived, low priority and snoozed chats stay quiet, and so does everything while you are in Beeper's window.
+  In the field, Ctrl + O goes on in Beeper with what you typed, Tab goes to the next chat and Esc keeps a draft.
+  `omarchy-shell io.github.davszp.beeper.reply latest` answers the newest message, for a shortcut of your own. Switch off
+  notifications in Beeper's own settings, or you get everything twice.
+- **Send key and settings.** A reply sends with Beeper's own key, read from `SEND_MESSAGE` in
+  Beeper's `config.json`, or with one you record there. The settings are kept in the widget's entry in `~/.config/omarchy/shell.json`.
 
 `pkill -x beepertexts` crashes Beeper; `beeper-omarchy quit` stops only the main process, which exits cleanly.
 
@@ -68,7 +74,23 @@ Beeper is started without the remote control and picks up the theme when it star
   `beeper.css`. Only this project's template with plain colors filled in is accepted; anything else is refused.
 - **Live theming turns on a remote control for Beeper,** locked to one helper. The next section explains it.
 - **`--no-sandbox`** comes from the `beeper-bin` package's own launcher entry and is kept as it is.
+- **Message notifications need access to Beeper.** See "What quick reply can do" below.
 - Links are passed on to Beeper, flags are not. Nothing here runs as root, opens a port or downloads anything.
+
+### What quick reply can do
+
+Beeper offers other programs on your computer an interface, and asks you before it gives one access. That access reads
+all your chats and sends messages. Beeper has no smaller one that would do.
+
+- Nothing is connected until you allow it in Beeper's own window. Switching message notifications off, or uninstalling,
+  gives the access back. If Beeper is closed at that moment, the key is only deleted here; Beeper's settings list it.
+- The key is in `~/.local/state/beeper-omarchy/access-key`, which only your account can read. It only goes to a Beeper
+  that runs under your account, on this computer.
+- The helper asks for new messages and the chats they are in. It only sends what you type in the reply field. It
+  writes no messages to disk or to a log.
+- Message text is shown as plain words: tags and links someone hides in it do nothing.
+- What remains: a harmful program under your account could read the key, as it could read Beeper's own files, and could see
+  the cards, as it can see every notification.
 
 ### What live theming means for you
 

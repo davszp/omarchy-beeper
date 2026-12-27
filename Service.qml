@@ -9,24 +9,21 @@ import qs.Commons as Commons
 import qs.Ui
 import "SendKey.js" as SendKey
 
-// A message shows as an ordinary Omarchy card whose one action opens this
-// field, so Super + , replies. It never opens by itself: what you are typing
-// elsewhere must not end up in a chat.
+// Message cards and quick reply. A message shows as an ordinary Omarchy card
+// whose one action opens this field, so Super + , replies. It never opens by
+// itself: what you are typing elsewhere must not end up in a chat.
 Scope {
   id: root
 
-  property var chats: ({
-    maya: { name: "Maya", platform: "Signal", unread: 0, at: 0, card: 0, draft: "", messages: [], next: 0,
-      lines: ["Bring the green tent! 🏕️", "Perfect. Platform 3, don't be late", "And the coffee, please ☕", "You are the best"] },
-    tom: { name: "Tom", platform: "WhatsApp", unread: 0, at: 0, card: 0, draft: "", messages: [], next: 0,
-      lines: ["Got the tickets 🎟️ Are you in?", "Great, doors open at eight", "I'll save you a seat"] },
-    priya: { name: "Priya", platform: "Telegram", unread: 0, at: 0, card: 0, draft: "", messages: [], next: 0,
-      lines: ["Did you see the photos from Sunday?", "The one with the duck 😂", "Sending the rest tonight"] }
-  })
+  // Filled by the helper: key -> { chat, name, platform, image, canReply,
+  // messages, unread, at, card, draft }. The keys are our own numbers.
+  property var chats: ({})
+  property int lastKey: 0
   property int revision: 0
   readonly property string textFamily: "Liberation Sans"   // as in the cards
   property string current: ""   // the chat being answered
-  property string sentTo: ""    // shown for a moment after sending
+  property string notice: ""    // shown for a moment after sending
+  property string noticeFor: "" // whose
   property string monitor: ""   // where it opened
   property var fields: ({})     // monitor name -> its text field
   readonly property var field: fields[monitor] || { text: "", length: 0, activeFocus: false, forceActiveFocus: function() {} }
@@ -38,12 +35,23 @@ Scope {
   readonly property WatchedFile shellConfig: WatchedFile { path: root.config + "/omarchy/shell.json" }
   readonly property WatchedFile beeperConfig: WatchedFile { path: root.config + "/BeeperTexts/config.json" }
   readonly property var settings: SendKey.entry(SendKey.parse(shellConfig.text)) || {}
-  // Off unless switched on there: no cards, and nothing to reply to.
-  readonly property bool enabled: settings.messageNotifications === true
+  // Off unless switched on there and allowed in Beeper.
+  readonly property string home: Quickshell.env("HOME")
+  readonly property string folder: decodeURIComponent(String(Qt.resolvedUrl(".")).replace(/^file:\/\//, ""))
+  readonly property WatchedFile access: WatchedFile { path: root.home + "/.local/state/beeper-omarchy/connected" }
+  // Written while access is asked for. Its folder always exists, the other's not.
+  readonly property WatchedFile asking: WatchedFile {
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/beeper-omarchy.access"
+    onTextChanged: root.access.reread()
+  }
+  readonly property bool enabled: settings.messageNotifications === true && access.text.trim() === "yes"
   onEnabledChanged: {
+    helper.running = enabled
     if (enabled) return
+    notice = ""
     close()
     for (var id in chats) if (chats[id].unread > 0) read(id)
+    chats = {}
     revision++
   }
   function read(id) {
@@ -65,49 +73,92 @@ Scope {
     for (var i = c.messages.length - 1; i >= 0 && !c.messages[i].mine && out.length < 4; i--) out.unshift(c.messages[i].text)
     return out.length || !c.messages.length ? out.join("\n") : "You: " + c.messages[c.messages.length - 1].text
   }
-  function heading(c) { return c.name + " · " + c.platform }
-
-  function incoming(id) {
-    var c = chats[id]
-    if (!c) return "no such chat"
-    if (!enabled) return "off"
-    c.messages = c.messages.concat([{ mine: false, text: c.lines[c.next % c.lines.length] }])
-    c.next++
-    c.at = Date.now()
-    if (id !== current) { c.unread++; showCard(id) }
-    revision++
-    return "ok"
+  function heading(c) { return words(c.name + (c.platform ? " · " + c.platform : "")) }
+  function picture(c) { return c.image || "/usr/share/icons/hicolor/512x512/apps/beepertexts.png" }
+  function keyOf(chat) {
+    for (var id in chats) if (chats[id].chat === chat) return id
+    return ""
   }
 
+  // The connection to Beeper, a line of JSON per event and order. Replies go
+  // down the pipe, where other programs cannot see them.
+  Process {
+    id: helper
+    command: [root.folder + "bin/beeper-omarchy-reply", "run"]
+    stdinEnabled: true
+    stdout: SplitParser { onRead: function(line) { root.heard(JSON.parse(line)) } }
+    stderr: SplitParser { onRead: function(line) { console.warn(line) } }
+    onExited: again.start()
+  }
+  Component.onCompleted: helper.running = enabled
+  Timer { id: again; interval: 2000; onTriggered: helper.running = root.enabled }
+  function order(what) { helper.write(JSON.stringify(what) + "\n") }
+
+  function heard(event) {
+    if (event.type === "message") return incoming(event)
+    if (event.type === "sent") return answered(event)
+    var id = keyOf(event.chat)
+    if (!id) return
+    if (event.type === "read" && id !== current && chats[id].unread > 0) { read(id); revision++ }
+    else if (event.type === "opened") chats[id].draft = ""
+    else if (event.type === "undelivered") problem(id, "was not delivered", "Open the chat in Beeper to try again.")
+  }
+
+  readonly property bool inBeeper: {
+    var top = ToplevelManager.activeToplevel
+    return top !== null && /^beeper(texts)?$/i.test(top.appId)
+  }
+
+  function incoming(event) {
+    if (!enabled) return
+    var id = keyOf(event.chat)
+    if (!id) { id = String(++lastKey); chats[id] = { chat: event.chat, messages: [], unread: 0, card: 0, draft: "" } }
+    var c = chats[id]
+    c.name = event.name; c.platform = event.platform; c.image = event.image; c.canReply = event.canReply
+    c.messages = c.messages.concat([{ mine: false, text: event.text }]).slice(-8)
+    c.at = Date.now()
+    // Whoever is in Beeper sees it there.
+    if (id !== current && !inBeeper) { c.unread++; showCard(id) }
+    revision++
+  }
+
+  // Omarchy's cards read a few tags in their text, and the command that shows
+  // them reads options. A message is never more than words: an invisible
+  // character keeps it from being either.
+  function words(text) { return text.replace(/<(?=[\/a-z!])|&(?=#?\w+;)/gi, "$&\u2060").replace(/^-/, "\u2060-") }
+
+  function card(id, headline, text, extra) {
+    var c = chats[id]
+    var args = ["omarchy-notification-send", "--app-name", "Beeper", "-t", "20000", "-p", "--transient", "--image", picture(c)].concat(extra)
+    if (c.card) args.push("-r", String(c.card))
+    sender.createObject(root, { chatId: id, command: args.concat([headline, words(text),
+      "--exec", "bash", "-c", "[[ -p $2 ]] && echo \"$1 $EPOCHREALTIME\" 1<>\"$2\"", "reply", id, pipe]) }).running = true
+  }
   function showCard(id) {
     var c = chats[id]
-    var news = c.messages.slice(-c.unread).map(function(m) { return m.text }).join("\n")
-    var args = ["omarchy-notification-send", "--app-name", "Beeper trial", "-u", "normal", "-t", "20000", "-p", "--transient",
-                "--image", Quickshell.shellDir + "/faces/" + id + ".png"]
-    if (c.card) args.push("-r", String(c.card))
-    sender.createObject(root, { chatId: id, command: args.concat([heading(c), news,
-      "--exec", "bash", "-c", "echo \"$1 $EPOCHREALTIME\" 1<>\"$2\"", "reply", id, Quickshell.shellDir + "/open"]) }).running = true
+    card(id, heading(c), c.messages.slice(-Math.min(c.unread, 8)).map(function(m) { return m.text }).join("\n"), [])
   }
+  function problem(id, what, why) { card(id, "Your reply to " + chats[id].name + " " + what, why, ["-u", "critical"]) }
 
   Component {
     id: sender
     Process {
       id: proc
       property string chatId
-      stdout: StdioCollector { onStreamFinished: root.chats[proc.chatId].card = parseInt(text) || 0 }
+      stdout: StdioCollector { onStreamFinished: if (root.chats[proc.chatId]) root.chats[proc.chatId].card = parseInt(text) || 0 }
       onExited: destroy()
     }
   }
 
   // A line in a pipe: starting a Quickshell client for each card took 50 ms.
+  readonly property string pipe: Quickshell.env("XDG_RUNTIME_DIR") + "/beeper-omarchy.reply"
   Process {
-    running: true
-    command: ["bash", "-c", "exec cat <>\"$1\"", "reply", Quickshell.shellDir + "/open"]
+    running: root.enabled
+    command: ["bash", "-c", "rm -f \"$1\"; mkfifo -m 600 \"$1\" && exec cat <>\"$1\"", "reply", root.pipe]
     stdout: SplitParser {
       onRead: function(line) {
         var words = line.split(" ")
         root.asked = parseFloat(words[1]) * 1000 || 0
-        console.log("HEARD " + Math.round(Date.now() - root.asked) + " ms")
         root.open(words[0])
       }
     }
@@ -115,12 +166,13 @@ Scope {
 
   function open(id) {
     var c = chats[id]
-    if (!c) return "no such chat"
     if (!enabled) return "off"
+    if (!c) return "no such chat"
+    if (!c.canReply) { read(id); revision++; return inBeeperNow(c) }
     if (!current) monitor = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : Quickshell.screens[0].name
     if (current && current !== id) chats[current].draft = field.text
     if (c.unread > 0) read(id)
-    sentTo = ""
+    notice = ""
     current = id
     revision++
     field.text = c.draft
@@ -143,58 +195,59 @@ Scope {
     current = ""
   }
 
-  // Go on in Beeper, in this chat. What you typed stays here as a draft: in a
-  // link, other programs could read it.
+  // Go on in Beeper, in this chat, with what you typed.
   function openInBeeper() {
     var c = chats[current]
     if (!c) return
     close()
-    Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/beeper-omarchy", "open"].concat(c.link ? [c.link] : []))
+    inBeeperNow(c)
+  }
+  function inBeeperNow(c) {
+    // Shows the window at once; the chat follows.
+    Quickshell.execDetached([home + "/.local/bin/beeper-omarchy", "open"])
+    order({ "do": "open", chat: c.chat, text: c.draft })
+    return "opened in Beeper"
   }
 
+  property int lastRef: 0
+  property var sending: ({})   // ref -> { id, text }
   function send() {
-    var words = field.text.trim(), id = current
-    if (!words || !id) return
-    var c = chats[id]
-    c.messages = c.messages.concat([{ mine: true, text: words }])
+    var text = field.text.trim(), id = current
+    if (!text || !id) return
+    var c = chats[id], ref = ++lastRef
+    c.messages = c.messages.concat([{ mine: true, text: text }]).slice(-8)
     c.draft = ""
     field.text = ""
-    sentTo = c.name
     current = ""
     revision++
-    flash.restart()
-    later(id, 6000)
+    sending[ref] = { id: id, text: text }
+    noticeFor = id
+    notice = "󰔟  Sending to " + c.name
+    order({ "do": "send", ref: ref, chat: c.chat, text: text })
   }
-
-  function later(id, ms) { delayed.createObject(root, { chatId: id, interval: ms }).start() }
-  Component {
-    id: delayed
-    Timer { property string chatId; onTriggered: { root.incoming(chatId); destroy() } }
+  // Beeper took it, or not: then it is back in the field.
+  function answered(event) {
+    var was = sending[event.ref]
+    delete sending[event.ref]
+    if (!was || !chats[was.id]) return
+    var c = chats[was.id], shown = notice !== "" && noticeFor === was.id
+    if (event.ok) {
+      if (shown) { notice = "󰄬  Sent to " + c.name; flash.restart() }
+      return
+    }
+    if (shown) notice = ""
+    c.messages = c.messages.filter(function(m) { return !m.mine || m.text !== was.text })
+    if (current === was.id) field.text = [was.text, field.text].filter(Boolean).join("\n")
+    else c.draft = [was.text, c.draft].filter(Boolean).join("\n")
+    revision++
+    problem(was.id, "was not sent", event.error)
   }
-  Timer { id: flash; interval: 1200; onTriggered: root.sentTo = "" }
+  Timer { id: flash; interval: 1200; onTriggered: root.notice = "" }
 
-  function begin() { later("maya", 3000); later("tom", 14000); later("priya", 25000) }
-  Component.onCompleted: if (Quickshell.env("QUICK_REPLY_TEST") !== "1") begin()
-
+  // For a shortcut of your own: omarchy-shell io.github.davszp.beeper.reply latest
   IpcHandler {
-    target: "quick-reply"
-    function ping(): string { return "ok" }
-    function restart(): void { root.begin() }
-    function message(id: string): string { return root.incoming(id || "maya") }
-    function open(id: string): string { return root.open(id) }
+    target: "io.github.davszp.beeper.reply"
     function latest(): string { var id = root.newest(true) || root.newest(false); return id ? root.open(id) : "none" }
-    // The invented chats have no place in Beeper: lend one a real chat's link.
-    function link(id: string, url: string): string {
-      if (!root.chats[id]) return "no such chat"
-      if (!/^beeper:\/\/select-thread\/[^\s]+$/.test(url)) return "not a chat link"
-      root.chats[id].link = url
-      return "ok"
-    }
-    function isEnabled(): bool { return root.enabled }
-    function state(): string {
-      return JSON.stringify({ current: root.current, focus: field.activeFocus, text: field.text, waited: root.waited, sendKeys: root.sendKeys, waiting: root.waiting, sentTo: root.sentTo,
-        last: Object.keys(root.chats).map(function(id) { var m = root.chats[id].messages; return id + ":" + (m.length ? (m[m.length - 1].mine ? "me:" : "") + m[m.length - 1].text : "") }) })
-    }
   }
 
   // One window per monitor, always there and empty: a window that has to appear
@@ -207,7 +260,7 @@ Scope {
       required property var modelData
       readonly property bool here: root.monitor === modelData.name
       readonly property bool answering: here && root.chat !== null
-      readonly property bool showing: answering || (here && root.sentTo !== "")
+      readonly property bool showing: answering || (here && root.notice !== "")
       readonly property var hyprMonitor: Hyprland.monitorFor(modelData)
       screen: modelData
       // An overlay costs a fullscreen game its direct path to the screen.
@@ -232,7 +285,7 @@ Scope {
         running: root.asked > 0 && win.answering
         property int frames: 0
         onRunningChanged: frames = 0
-        onTriggered: if (++frames === 2) { root.waited = Math.round(Date.now() - root.asked); console.log("WAITED " + root.waited + " ms"); root.asked = 0 }
+        onTriggered: if (++frames === 2) { root.waited = Math.round(Date.now() - root.asked); root.asked = 0 }
       }
 
       BorderSurface {
@@ -249,7 +302,9 @@ Scope {
           visible: !win.answering
           x: content.x
           anchors.verticalCenter: parent.verticalCenter
-          text: "󰄬  Sent to " + root.sentTo
+          width: content.width
+          elide: Text.ElideRight
+          text: root.notice
           textFormat: Text.PlainText
           color: Commons.Color.notifications.text
           font { family: root.textFamily; pixelSize: Style.font.title }
@@ -277,7 +332,7 @@ Scope {
               id: face
               width: Style.space(40); height: width
               y: Math.max(0, (parent.resting - height) / 2)
-              source: root.current ? "faces/" + root.current + ".png" : ""
+              source: root.chat ? "file://" + root.picture(root.chat).split("/").map(encodeURIComponent).join("/") : ""
               sourceSize { width: face.width * Screen.devicePixelRatio; height: face.width * Screen.devicePixelRatio }
               fillMode: Image.PreserveAspectCrop
             }
