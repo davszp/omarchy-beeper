@@ -23,7 +23,9 @@
       "followTheme": true,
       "followFont": true,
       "followTerminalFontSize": true,
-      "showUnreadDot": true
+      "showUnreadDot": true,
+      "replyLikeBeeper": true,
+      "replySendKey": "enter"
     },
     "schema": [
       {
@@ -55,6 +57,18 @@
         "type": "boolean",
         "label": "Show unread dot",
         "defaultValue": true
+      },
+      {
+        "key": "replyLikeBeeper",
+        "type": "boolean",
+        "label": "Quick reply sends like Beeper",
+        "defaultValue": true
+      },
+      {
+        "key": "replySendKey",
+        "type": "string",
+        "label": "Quick reply send key, if not like Beeper",
+        "defaultValue": "enter"
       }
     ]
   }

@@ -5,6 +5,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
+import "SendKey.js" as SendKey
 
 // Beeper in the bar: left click opens it, right click opens the settings.
 // Everything shown here comes from Beeper's own tray icon, which tells the
@@ -24,8 +25,17 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  // The settings first, then Open and Quit.
-  readonly property int rowCount: Model.settings.length + 2
+  // Which key sends a quick reply.
+  readonly property WatchedFile beeperConfig: WatchedFile {
+    path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/BeeperTexts/config.json"
+  }
+  readonly property bool ownSendKey: !isOn("replyLikeBeeper")
+  readonly property string sendKey: SendKey.label(SendKey.choose(settings, beeperConfig.text)[0])
+  property bool recording: false
+  property string recordingProblem: ""
+
+  // The settings first, your own send key if you have one, then Open and Quit.
+  readonly property int rowCount: Model.settings.length + (ownSendKey ? 1 : 0) + 2
   property int cursor: -1
 
   function run(action) {
@@ -36,10 +46,23 @@ Panel {
   function isOn(key) { return setting(key, true) !== false }
 
   // Saved in shell.json, which beeper-omarchy watches to update Beeper.
-  function toggleSetting(key) {
+  function toggleSetting(key) { return save(key, !isOn(key)) }
+
+  function save(key, value) {
     var next = JSON.parse(JSON.stringify(settings || {}))
-    next[key] = !isOn(key)
+    next[key] = value
     return bar && bar.shell ? bar.shell.updateEntryInline(moduleName, next) : false
+  }
+
+  function record(key) {
+    recordingProblem = SendKey.problem(key)
+    if (!recordingProblem) save("replySendKey", key)
+    return !recordingProblem
+  }
+
+  function describe(row) {
+    if (row.key !== "replyLikeBeeper") return row.description
+    return ownSendKey ? "Off: with your own key" : "Beeper sends with " + sendKey
   }
 
   function moveCursor(dx, dy) {
@@ -54,11 +77,13 @@ Panel {
   function activateCursor() {
     if (cursor < 0) return
     if (cursor < Model.settings.length) toggleSetting(Model.settings[cursor].key)
-    else if (cursor === Model.settings.length) run("open")
-    else if (running) run("quit")
+    else if (cursor === rowCount - 2) run("open")
+    else if (cursor === rowCount - 1) { if (running) run("quit") }
+    else recording = true
   }
 
-  onOpenedChanged: cursor = -1
+  onOpenedChanged: { cursor = -1; recording = false }
+  onRecordingChanged: recordingProblem = ""
 
   ShellIpc {
     target: root.ipcTarget
@@ -111,7 +136,9 @@ Panel {
     content: Component {
       PanelKeyCatcher {
         anchors.fill: parent
+        id: catcher
         implicitHeight: column.implicitHeight
+        blocked: root.recording
         onMoveRequested: function (dx, dy) { root.moveCursor(dx, dy) }
         onTabRequested: function (direction) {
           root.cursor = root.cursor < 0 ? 0 : (root.cursor + direction + root.rowCount) % root.rowCount
@@ -134,12 +161,49 @@ Panel {
               required property int index
               width: column.width
               label: modelData.label
-              description: modelData.description
+              description: root.describe(modelData)
               checked: root.isOn(modelData.key)
               hasCursor: root.cursor === index
               activeFocusOnTab: false
               onHovered: function (over) { if (over) root.cursor = index }
               onClicked: root.toggleSetting(modelData.key)
+            }
+          }
+
+          Button {
+            id: recorder
+            visible: root.ownSendKey
+            width: column.width
+            bordered: true
+            text: !root.recording ? "Send with " + root.sendKey + "  (change)"
+                  : root.recordingProblem || "Press the new key, Esc cancels"
+            hasCursor: root.cursor === Model.settings.length
+            onHovered: function (over) { if (over) root.cursor = Model.settings.length }
+            onClicked: root.recording = true
+
+            // Done when the key is let go: a held Enter would start it again.
+            Item {
+              id: listener
+              property bool done: false
+              Connections {
+                target: root
+                function onRecordingChanged() {
+                  listener.done = false
+                  if (root.recording) listener.forceActiveFocus()
+                  else catcher.forceActiveFocus()
+                }
+              }
+              Keys.onPressed: function (event) {
+                event.accepted = true
+                if (event.isAutoRepeat || !root.recording) return
+                var key = SendKey.fromEvent(event)
+                if (event.key === Qt.Key_Escape) root.recording = false
+                else if (key) done = root.record(key)
+              }
+              Keys.onReleased: function (event) {
+                event.accepted = true
+                if (done && !event.isAutoRepeat) root.recording = false
+              }
             }
           }
 

@@ -25,7 +25,8 @@ Beeper is started without the remote control and picks up the theme when it star
 
 - **Bar.** `plugin/` is a bar widget. A dot shows while messages are unread, read from the tooltip of Beeper's tray icon.
   Left click opens Beeper, right click opens its settings: theme colors, font, font size and the dot can each be
-  switched off. They are kept in the widget's entry in `~/.config/omarchy/shell.json`.
+  switched off. Quick reply (still a trial, see `trial/`) sends with Beeper's own key, read from `SEND_MESSAGE` in
+  Beeper's `config.json`, or with one you record there. They are kept in the widget's entry in `~/.config/omarchy/shell.json`.
 
 `pkill -x beepertexts` crashes Beeper; `beeper-omarchy quit` stops only the main process, which exits cleanly.
 

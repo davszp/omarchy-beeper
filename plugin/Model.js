@@ -25,5 +25,6 @@ var settings = [
   { key: "followTheme", label: "Theme colors", description: "Match the Omarchy theme" },
   { key: "followFont", label: "Font", description: "Use the Omarchy font" },
   { key: "followTerminalFontSize", label: "Font size", description: "Match the default terminal" },
-  { key: "showUnreadDot", label: "Unread dot", description: "Mark unread messages in the bar" }
+  { key: "showUnreadDot", label: "Unread dot", description: "Mark unread messages in the bar" },
+  { key: "replyLikeBeeper", label: "Quick reply sends like Beeper", description: "" }
 ]

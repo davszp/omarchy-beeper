@@ -7,10 +7,10 @@ OUT=${1:-/tmp}; shell=/usr/share/omarchy/shell
 mkdir -p "$B/shell" "$HOME/.local/bin"; for d in Commons Ui; do cp -r "$shell/$d" "$B/shell/"; done
 cp -r "$HERE/../plugin" "$B/shell/plugin"; cp "$HERE/panel-shell.qml" "$B/shell/shell.qml"
 printf '#!/bin/bash\necho "$*" >>"%s/commands"\n' "$B" >"$HOME/.local/bin/beeper-omarchy"; chmod +x "$HOME/.local/bin/beeper-omarchy"; touch "$B/commands"
-echo 'output HEADLESS-1 resolution 1000x700' >"$B/sway"
-env -u DISPLAY WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman sway -c "$B/sway" >"$B/sway.log" 2>&1 & sway=$!
+echo 'output * resolution 1000x700' >"$B/sway"
+WLR_BACKENDS=x11 WLR_RENDERER=pixman sway -c "$B/sway" >"$B/sway.log" 2>&1 & sway=$!
 for _ in $(seq 50); do [[ -S $XDG_RUNTIME_DIR/wayland-1 ]] && break; sleep .1; done
-export WAYLAND_DISPLAY=wayland-1; unset DISPLAY
+export WAYLAND_DISPLAY=wayland-1
 QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software OMARCHY_PATH=/usr/share/omarchy quickshell -p "$B/shell" >"$B/log" 2>&1 & qs=$!
 for _ in $(seq 60); do gdbus call --session -d org.freedesktop.DBus -o / -m org.freedesktop.DBus.NameHasOwner org.kde.StatusNotifierWatcher | grep -q true && break; sleep .1; done
 /usr/bin/python3 "$HERE/fake-beeper-tray.py" & tray=$!
@@ -30,8 +30,15 @@ call test enter; check "Enter switches the theme back on" "$(saved)" '{"followTh
 for _ in 1 2; do call test move 0 1 >/dev/null; done; check "down to the unread dot" "$(call test move 0 1)" 3
 call test enter; check "others are kept" "$(saved)" '{"followTheme":true,"showUnreadDot":false}'
 sleep .3; grim "$OUT/panel-off.png"
-check "down to Open" "$(call test move 0 1)" 4; check "right to Quit" "$(call test move 1 0)" 5; check "stays" "$(call test move 0 1)" 5
-check "up from Quit" "$(call test move 0 -1)" 3; call test move 0 1 >/dev/null; call test enter; sleep .5
+key() { xdotool key --clearmodifiers "$@"; sleep .3; }
+own() { saved | jq -r '"\(.replyLikeBeeper) \(.replySendKey)"'; }
+xdotool mousemove 5 690; key Down; key Return; check "your own send key" "$(own)" "false null"
+key Down; key Return; grim "$OUT/panel-record.png"; key x; check "a letter alone is refused" "$(own)" "false null"; grim "$OUT/panel-refused.png"
+key ctrl+Return; check "the keys pressed are saved" "$(own)" "false ctrl+enter"; grim "$OUT/panel-own.png"
+key Return; key Escape; check "Esc keeps it, and the panel open" "$(own) $(grep -oE 'OPEN (true|false)' "$B/log" | tail -1)" "false ctrl+enter OPEN true"
+key Up; key Return; check "back to Beeper's" "$(own)" "true ctrl+enter"
+check "down to Open" "$(call test move 0 1)" 5; check "right to Quit" "$(call test move 1 0)" 6; check "stays" "$(call test move 0 1)" 6
+check "up from Quit" "$(call test move 0 -1)" 4; call test move 0 1 >/dev/null; call test enter; sleep .5
 check "Open runs the command" "$(cat "$B/commands")" open
 check "and closes the panel" "$(grep -oE 'OPEN (true|false)' "$B/log" | tail -1)" "OPEN false"
 grep -E 'WARN|ERROR' "$B/log" | grep -vE 'outside of the config|qt.qpa|portal' | head -8

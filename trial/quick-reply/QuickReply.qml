@@ -7,6 +7,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "SendKey.js" as SendKey
 
 // A message shows as an ordinary Omarchy card whose one action opens this
 // field, so Super + , replies. It never opens by itself: what you are typing
@@ -31,6 +32,13 @@ Scope {
   readonly property var field: fields[monitor] || { text: "", length: 0, activeFocus: false, forceActiveFocus: function() {} }
   property real asked: 0        // when the card was acted on, to measure the wait
   property real waited: 0
+
+  // Set in the bar plugin's panel: Beeper's own send key, or yours.
+  readonly property string config: Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config"
+  readonly property WatchedFile shellConfig: WatchedFile { path: root.config + "/omarchy/shell.json" }
+  readonly property WatchedFile beeperConfig: WatchedFile { path: root.config + "/BeeperTexts/config.json" }
+  readonly property var sendKeys: SendKey.choose(SendKey.entry(SendKey.parse(shellConfig.text)), beeperConfig.text)
+
   readonly property var chat: { revision; return chats[current] || null }
   readonly property int waiting: {
     revision
@@ -153,7 +161,7 @@ Scope {
     function open(id: string): string { return root.open(id) }
     function latest(): string { var id = root.newest(true) || root.newest(false); return id ? root.open(id) : "none" }
     function state(): string {
-      return JSON.stringify({ current: root.current, focus: field.activeFocus, text: field.text, waited: root.waited, waiting: root.waiting, sentTo: root.sentTo,
+      return JSON.stringify({ current: root.current, focus: field.activeFocus, text: field.text, waited: root.waited, sendKeys: root.sendKeys, waiting: root.waiting, sentTo: root.sentTo,
         last: Object.keys(root.chats).map(function(id) { var m = root.chats[id].messages; return id + ":" + (m.length ? (m[m.length - 1].mine ? "me:" : "") + m[m.length - 1].text : "") }) })
     }
   }
@@ -297,7 +305,8 @@ Scope {
             }
             Keys.onPressed: function(event) {
               var enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-              if (enter && !(event.modifiers & Qt.ShiftModifier)) root.send()
+              if (root.sendKeys.indexOf(SendKey.fromEvent(event)) >= 0) { if (!event.isAutoRepeat) root.send() }
+              else if (enter) { remove(selectionStart, selectionEnd); insert(cursorPosition, "\n") }
               else if (event.key === Qt.Key_Escape) root.close()
               else if (event.key === Qt.Key_Tab) root.next()
               else return
@@ -307,7 +316,9 @@ Scope {
 
           Text {
             visible: win.answering
-            text: "Enter send" + (root.waiting ? "   Tab next (" + root.waiting + ")" : "") + "   Esc close"
+            width: parent.width
+            elide: Text.ElideRight
+            text: SendKey.label(root.sendKeys[0]) + " send" + (root.waiting ? "   Tab next (" + root.waiting + ")" : "") + "   Esc close"
             textFormat: Text.PlainText
             color: content.dim
             font { family: Style.font.family; pixelSize: Style.font.caption }
