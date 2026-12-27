@@ -3,6 +3,10 @@
 Makes [Beeper](https://www.beeper.com) behave like an Omarchy app: it opens in about 10 ms, and its colours and font
 follow `omarchy theme set` and `omarchy font set` live. Beeper itself is not modified. Unofficial.
 
+![Beeper following Omarchy's theme, font and terminal font size](preview.gif)
+
+*Assembled from captures of Beeper's window in six themes. People, chats and messages are fictional.*
+
 ## How it works
 
 - **Opening.** Closing Beeper only hides its window. `beeper-omarchy open` asks Beeper's tray icon over D-Bus to show it,
