@@ -33,9 +33,9 @@ from datetime import datetime, timezone
 
 HOST, PORT = "127.0.0.1", 23373
 NAME = "Omarchy quick reply"
-STATE = os.path.expanduser("~/.local/state/beeper-omarchy")
+STATE = os.path.expanduser("~/.local/state/omarchy-beeper")
 KEY, CONNECTED, CLIENT, COPY = (f"{STATE}/{name}" for name in ("access-key", "connected", "client", "access-helper"))
-STATUS = f"{os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}'}/beeper-omarchy.access"
+STATUS = f"{os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}'}/omarchy-beeper.access"
 APPROVAL = 130  # Beeper gives up after 120 seconds
 FRESH = 300  # older messages, such as after a night asleep, only show in Beeper
 LONGEST = 500
@@ -169,7 +169,7 @@ def forget():
 
 
 def connect():
-    subprocess.Popen([os.path.expanduser("~/.local/bin/beeper-omarchy"), "open"], start_new_session=True,
+    subprocess.Popen([os.path.expanduser("~/.local/bin/omarchy-beeper"), "open"], start_new_session=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(120):
         try:
@@ -403,7 +403,7 @@ class Bridge:
         except Exception as error:
             if isinstance(error, OSError) and not isinstance(error, TimeoutError):
                 raise
-            print(f"beeper-omarchy-reply: {type(error).__name__}", file=sys.stderr)
+            print(f"omarchy-beeper-reply: {type(error).__name__}", file=sys.stderr)
 
     def listen(self):
         events = Events(self.key)
@@ -459,7 +459,7 @@ class Bridge:
             try:
                 {"send": self.send, "saw": self.saw, "recall": self.recall, "open": self.open}[order["do"]](order)
             except Exception as error:
-                print(f"beeper-omarchy-reply: {order['do']}: {type(error).__name__}", file=sys.stderr)
+                print(f"omarchy-beeper-reply: {order['do']}: {type(error).__name__}", file=sys.stderr)
 
         for line in sys.stdin:
             threading.Thread(target=attempt, args=(json.loads(line),), daemon=True).start()
@@ -509,7 +509,7 @@ def main():
         store(STATUS, "done")
         notify("Quick reply is connected", "New messages show here. Super and the comma key replies.")
     else:
-        sys.exit("Usage: beeper-omarchy-reply <connect | disconnect | run>")
+        sys.exit("Usage: omarchy-beeper-reply <connect | disconnect | run>")
 
 
 main()

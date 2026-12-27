@@ -4,16 +4,16 @@
 # driven by real key presses there: test/reply <outdir> [theme dir]
 # With PART=history it checks answering old messages from Omarchy's history.
 [[ -n ${B:-} ]] || NO_TRAY_HOST=1 exec "$(dirname "$0")/isolated" "$(readlink -f "$0")" "$@"
-OUT=${1:-/tmp}/${PART:-}; mkdir -p "$OUT"; shell=/usr/share/omarchy/shell; fail=0; api=http://127.0.0.1:23373/test; helper=$HERE/../bin/beeper-omarchy-reply
+OUT=${1:-/tmp}/${PART:-}; mkdir -p "$OUT"; shell=/usr/share/omarchy/shell; fail=0; api=http://127.0.0.1:23373/test; helper=$HERE/../bin/omarchy-beeper-reply
 [[ -z ${2:-} ]] || cp -rL "$2/." "$XDG_STATE_HOME/omarchy/current/theme/"
-mkdir -p "$B"/{bin,qr/plugin/bin,shell/plugins} "$HOME"/.local/{bin,state/beeper-omarchy} "$HOME/.config/omarchy"
+mkdir -p "$B"/{bin,qr/plugin/bin,shell/plugins} "$HOME"/.local/{bin,state/omarchy-beeper} "$HOME/.config/omarchy"
 for d in Commons Ui; do cp -r "$shell/$d" "$B/shell/"; cp -r "$shell/$d" "$B/qr/"; done
 cp -r "$shell/plugins/notifications" "$B/shell/plugins/"; cp "$HERE"/../{Service.qml,SendKey.js} "$B/qr/plugin/"; cp "$helper" "$B/qr/plugin/bin/"; cp "$HERE/reply-shell.qml" "$B/qr/shell.qml"
 echo 'import Quickshell
 import "plugins/notifications" as N
 ShellRoot { N.Service {} }' >"$B/shell/shell.qml"
 printf '#!/bin/bash\n[[ $1 != -q ]] || shift\nexec quickshell ipc -p "%s/shell" call "$@"\n' "$B" >"$B/bin/omarchy-shell"
-printf '#!/bin/bash\necho "$*" >>"%s/opened"\n' "$B" >"$HOME/.local/bin/beeper-omarchy"; chmod +x "$B/bin/omarchy-shell" "$HOME/.local/bin/beeper-omarchy"
+printf '#!/bin/bash\necho "$*" >>"%s/opened"\n' "$B" >"$HOME/.local/bin/omarchy-beeper"; chmod +x "$B/bin/omarchy-shell" "$HOME/.local/bin/omarchy-beeper"
 printf '#!/bin/bash\necho "$*" >>"%s/links"\n' "$B" >"$B/bin/xdg-open"; chmod +x "$B/bin/xdg-open"
 export PATH=$B/bin:$PATH OMARCHY_PATH=/usr/share/omarchy XDG_CURRENT_DESKTOP=sway
 cat >"$B/sway" <<X
@@ -28,8 +28,8 @@ WLR_BACKENDS=x11 WLR_RENDERER=pixman sway -c "$B/sway" >"$B/sway.log" 2>&1 & swa
 for _ in {1..50}; do [[ -S $XDG_RUNTIME_DIR/wayland-1 ]] && break; sleep .1; done
 export WAYLAND_DISPLAY=wayland-1 QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software
 put() { echo "$1" >"$2.new"; mv "$2.new" "$2"; }   # as the shell and Beeper save
-beeper=$HOME/.config/BeeperTexts/config.json; bar=$HOME/.config/omarchy/shell.json; state=$HOME/.local/state/beeper-omarchy
-settings() { put '{"bar":{"right":[{"id":"io.github.davszp.beeper","messageNotifications":true'"$1"'}]}}' "$bar"; }
+beeper=$HOME/.config/BeeperTexts/config.json; bar=$HOME/.config/omarchy/shell.json; state=$HOME/.local/state/omarchy-beeper
+settings() { put '{"bar":{"right":[{"id":"io.github.davszp.omarchy-beeper","messageNotifications":true'"$1"'}]}}' "$bar"; }
 put '{"keybindings":{}}' "$beeper"; settings
 field() { quickshell -p "$B/qr" >"$B/qr.log" 2>&1 & qr=$!; }
 [[ ${PART:-} != history ]] || { field; sleep 1.5; }   # its window comes first there, so below the cards
@@ -132,6 +132,6 @@ tell forget '{}' >/dev/null; for _ in {1..120}; do [[ $(state .on) == false ]] &
 check "access withdrawn in Beeper: off, key gone" "$(state .on)/$(ls -m "$state")" "false/access-helper, client"
 "$helper" connect; until_on; says maya "hi" >/dev/null; check "and on again" "$(state .last.Maya)" hi
 open Maya; "$helper" disconnect; sleep .6; check "switched off: field gone, access given back" "$(state .on)/$(state .current)/$(tell x '{}' | jq .keys)/$(ls -m "$state")" "false//0/access-helper, client"
-check "no warnings" "$(grep -hE 'WARN|ERROR' "$B/qr.log" | grep -vE 'outside of the config|qt.qpa|portal|yprland|YPRLAND|qtengine|No file name specified' | grep -v 'beeper-omarchy-reply: ' | sort -u | head -5)" ""
+check "no warnings" "$(grep -hE 'WARN|ERROR' "$B/qr.log" | grep -vE 'outside of the config|qt.qpa|portal|yprland|YPRLAND|qtengine|No file name specified' | grep -v 'omarchy-beeper-reply: ' | sort -u | head -5)" ""
 cp "$B/qr.log" "$OUT/reply.log"; cp "$B/log" "$OUT/reply-shell.log"; cp "$B/api.log" "$OUT/reply-api.log"; cp "$B/asked" "$OUT/reply-asked"
 kill $qs $qr $sway $fake 2>/dev/null; exit $fail

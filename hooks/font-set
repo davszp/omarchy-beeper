@@ -1,3 +1,3 @@
 #!/bin/bash
 # Give a running Beeper the new font. ~/.config/omarchy/hooks/font-set.d/beeper
-exec ~/.local/bin/beeper-omarchy sync "$1"
+exec ~/.local/bin/omarchy-beeper sync "$1"

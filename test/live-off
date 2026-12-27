@@ -6,12 +6,12 @@ T=$XDG_STATE_HOME/omarchy/current/theme/beeper.css; J=$XDG_CONFIG_HOME/omarchy/s
 color() { sed -n 's/^  --color-surface: \(#[0-9a-f]*\).*/\1/p' "$1"; }
 mkdir -p "${J%/*}"; cp "$1/css/old-bone.css" "$T"
 for choice in '' ',"liveTheming":false' ',"liveTheming":"yes"'; do
-  echo "{\"bar\":{\"layout\":{\"right\":[{\"id\":\"io.github.davszp.beeper\"$choice}]}}}" >"$J"
-  beeper-omarchy start; sleep 5; pid=$(pgrep -xo beepertexts)
+  echo "{\"bar\":{\"layout\":{\"right\":[{\"id\":\"io.github.davszp.omarchy-beeper\"$choice}]}}}" >"$J"
+  omarchy-beeper start; sleep 5; pid=$(pgrep -xo beepertexts)
   check "{${choice#,}} no pipe flag" "$(grep -ca -- --remote-debugging "/proc/$pid/cmdline")" 0
-  check "status" "$(beeper-omarchy status | grep Live)" "Live theming: off, changes show when Beeper starts"
-  [[ -n $choice ]] || { cp "$1/css/tokyo-night.css" "$T"; beeper-omarchy sync; check "sync exit" $? 0; check "saved for the next start" "$(color "$css")" "$(color "$T")"
-    beeper-omarchy open; check "opens" "$(sleep .5; xdotool search --onlyvisible --name '^Beeper$' | wc -l)" 1; }
-  beeper-omarchy quit; sleep 1.5
+  check "status" "$(omarchy-beeper status | grep Live)" "Live theming: off, changes show when Beeper starts"
+  [[ -n $choice ]] || { cp "$1/css/tokyo-night.css" "$T"; omarchy-beeper sync; check "sync exit" $? 0; check "saved for the next start" "$(color "$css")" "$(color "$T")"
+    omarchy-beeper open; check "opens" "$(sleep .5; xdotool search --onlyvisible --name '^Beeper$' | wc -l)" 1; }
+  omarchy-beeper quit; sleep 1.5
 done
 exit $fail

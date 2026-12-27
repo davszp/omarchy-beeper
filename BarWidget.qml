@@ -12,11 +12,11 @@ import "SendKey.js" as SendKey
 // shell about each change, so there is nothing to poll.
 Panel {
   id: root
-  moduleName: "io.github.davszp.beeper"
+  moduleName: "io.github.davszp.omarchy-beeper"
   ipcTarget: moduleName
   manageIpc: false
 
-  readonly property string command: Quickshell.env("HOME") + "/.local/bin/beeper-omarchy"
+  readonly property string command: Quickshell.env("HOME") + "/.local/bin/omarchy-beeper"
   readonly property var trayItem: Model.find(SystemTray.items.values)
   readonly property bool running: trayItem !== null
   readonly property int unread: running ? Model.unread(trayItem.tooltipTitle) : 0
@@ -27,18 +27,18 @@ Panel {
 
   // Set up by the install script, which only runs when asked to here.
   readonly property string folder: decodeURIComponent(String(Qt.resolvedUrl(".")).replace(/^file:\/\//, ""))
-  readonly property WatchedFile marker: WatchedFile { path: Quickshell.env("HOME") + "/.local/state/beeper-omarchy/installed" }
+  readonly property WatchedFile marker: WatchedFile { path: Quickshell.env("HOME") + "/.local/state/omarchy-beeper/installed" }
   readonly property WatchedFile launcher: WatchedFile { path: "/usr/share/applications/beeper.desktop" }
   readonly property WatchedFile progress: WatchedFile {
-    path: Quickshell.env("XDG_RUNTIME_DIR") + "/beeper-omarchy.setup"
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-beeper.setup"
     onTextChanged: root.marker.reread()
   }
   readonly property bool ready: parseInt(marker.text) === Model.SETUP
   readonly property bool working: progress.text.trim() === "working" || (asked === "replyOn" && asking.text.trim() === "working")
-  // Quick reply's access to Beeper, which bin/beeper-omarchy-reply asks for.
-  readonly property WatchedFile access: WatchedFile { path: Quickshell.env("HOME") + "/.local/state/beeper-omarchy/connected" }
+  // Quick reply's access to Beeper, which bin/omarchy-beeper-reply asks for.
+  readonly property WatchedFile access: WatchedFile { path: Quickshell.env("HOME") + "/.local/state/omarchy-beeper/connected" }
   readonly property WatchedFile asking: WatchedFile {
-    path: Quickshell.env("XDG_RUNTIME_DIR") + "/beeper-omarchy.access"
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-beeper.access"
     onTextChanged: { root.access.reread(); if (text.trim() === "done" && root.asked === "replyOn") root.asked = "" }
   }
   readonly property string replyFailure: /^failed: /.test(asking.text) ? asking.text.trim().slice(8) : ""
@@ -68,7 +68,7 @@ Panel {
     } else if (name === "replyOn") {
       // Counts once Beeper has allowed it, see isOn.
       save("messageNotifications", true)
-      Quickshell.execDetached([folder + "bin/beeper-omarchy-reply", "connect"])
+      Quickshell.execDetached([folder + "bin/omarchy-beeper-reply", "connect"])
     } else if (name === "uninstall") {
       close()
       Quickshell.execDetached(["bash", folder + "install", "--uninstall"])
@@ -104,7 +104,7 @@ Panel {
     return row && row.off ? setting(key, false) === true : setting(key, true) !== false
   }
 
-  // Saved in shell.json, which beeper-omarchy watches to update Beeper.
+  // Saved in shell.json, which omarchy-beeper watches to update Beeper.
   function toggleSetting(key) { return save(key, !isOn(key)) }
 
   function save(key, value) {
@@ -145,7 +145,7 @@ Panel {
     if (key === "messageNotifications") {
       if (!isOn(key)) { asked = "replyOn"; return }
       toggleSetting(key)
-      Quickshell.execDetached([folder + "bin/beeper-omarchy-reply", "disconnect"])
+      Quickshell.execDetached([folder + "bin/omarchy-beeper-reply", "disconnect"])
     } else if (key === "liveTheming") asked = isOn(key) ? "liveOff" : "liveOn"
     else toggleSetting(key)
   }

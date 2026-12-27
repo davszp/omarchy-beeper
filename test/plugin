@@ -6,7 +6,7 @@ OUT=${1:-/tmp}; shell=/usr/share/omarchy/shell; fail=0
 [[ -z ${2:-} ]] || cp -rL "$2/." "$XDG_STATE_HOME/omarchy/current/theme/"
 check() { if [[ $2 == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; fail=1; fi; }
 mkdir "$B/shell"; for d in Commons Ui; do cp -r "$shell/$d" "$B/shell/"; done
-mkdir -p "$B/shell/plugin" "$XDG_STATE_HOME/beeper-omarchy"; echo 1 >"$XDG_STATE_HOME/beeper-omarchy/installed"
+mkdir -p "$B/shell/plugin" "$XDG_STATE_HOME/omarchy-beeper"; echo 1 >"$XDG_STATE_HOME/omarchy-beeper/installed"
 cp "$HERE"/../{*.qml,*.js,manifest.json,install} "$B/shell/plugin/"; cp "$HERE/plugin-shell.qml" "$B/shell/shell.qml"
 printf 'output * resolution 400x200\ndefault_border none\n' >"$B/sway"
 WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c "$B/sway" >"$B/sway.log" 2>&1 & sway=$!

@@ -6,10 +6,10 @@ OUT=${1:-/tmp}; shell=/usr/share/omarchy/shell
 [[ -z ${2:-} ]] || cp -rL "$2/." "$XDG_STATE_HOME/omarchy/current/theme/"
 mkdir -p "$B/shell" "$HOME/.local/bin"; for d in Commons Ui; do cp -r "$shell/$d" "$B/shell/"; done
 mkdir -p "$B/shell/plugin/bin"; cp "$HERE"/../{*.qml,*.js,manifest.json,install} "$B/shell/plugin/"; cp "$HERE/panel-shell.qml" "$B/shell/shell.qml"
-printf '#!/bin/bash\necho "$*" >>"%s/commands"\n' "$B" >"$HOME/.local/bin/beeper-omarchy"; chmod +x "$HOME/.local/bin/beeper-omarchy"; touch "$B/commands"
-marker=$HOME/.local/state/beeper-omarchy/installed; status=$XDG_RUNTIME_DIR/beeper-omarchy.setup
+printf '#!/bin/bash\necho "$*" >>"%s/commands"\n' "$B" >"$HOME/.local/bin/omarchy-beeper"; chmod +x "$HOME/.local/bin/omarchy-beeper"; touch "$B/commands"
+marker=$HOME/.local/state/omarchy-beeper/installed; status=$XDG_RUNTIME_DIR/omarchy-beeper.setup
 printf '#!/bin/bash\necho "install $*" >>"%s/commands"\n' "$B" >"$B/shell/plugin/install"
-printf '#!/bin/bash\necho "reply $*" >>"%s/commands"\n' "$B" >"$B/shell/plugin/bin/beeper-omarchy-reply"; chmod +x "$B/shell/plugin/bin/beeper-omarchy-reply"; asking=$XDG_RUNTIME_DIR/beeper-omarchy.access
+printf '#!/bin/bash\necho "reply $*" >>"%s/commands"\n' "$B" >"$B/shell/plugin/bin/omarchy-beeper-reply"; chmod +x "$B/shell/plugin/bin/omarchy-beeper-reply"; asking=$XDG_RUNTIME_DIR/omarchy-beeper.access
 echo 'output * resolution 1000x700' >"$B/sway"
 WLR_BACKENDS=x11 WLR_RENDERER=pixman sway -c "$B/sway" >"$B/sway.log" 2>&1 & sway=$!
 for _ in $(seq 50); do [[ -S $XDG_RUNTIME_DIR/wayland-1 ]] && break; sleep .1; done
@@ -17,7 +17,7 @@ export WAYLAND_DISPLAY=wayland-1
 QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software OMARCHY_PATH=/usr/share/omarchy quickshell -p "$B/shell" >"$B/log" 2>&1 & qs=$!
 for _ in $(seq 60); do gdbus call --session -d org.freedesktop.DBus -o / -m org.freedesktop.DBus.NameHasOwner org.kde.StatusNotifierWatcher | grep -q true && break; sleep .1; done
 /usr/bin/python3 "$HERE/fake-beeper-tray.py" & tray=$!
-ID=io.github.davszp.beeper; fail=0
+ID=io.github.davszp.omarchy-beeper; fail=0
 call() { quickshell ipc -p "$B/shell" call "$@" 2>&1; }
 check() { if [[ $2 == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; fail=1; fi; }
 saved() { sleep .3; grep -oE 'SAVED [^ ]+ .*' "$B/log" | tail -1 | cut -d' ' -f3-; }

@@ -5,4 +5,4 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
-ExecStart=%h/.local/bin/beeper-omarchy sync
+ExecStart=%h/.local/bin/omarchy-beeper sync

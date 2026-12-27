@@ -10,28 +10,28 @@ check() { if [[ $2 == "$3" ]]; then echo "ok   $1 ($2)"; else echo "FAIL $1: got
 CSS=$OUT/css
 echo '{"launch_app_minimized": true}' >"$XDG_CONFIG_HOME/BeeperTexts/config.json"
 theme old-bone
-mkdir -p "$XDG_CONFIG_HOME/omarchy"; echo '{"bar":{"layout":{"right":[{"id":"io.github.davszp.beeper","liveTheming":true}]}}}' >"$XDG_CONFIG_HOME/omarchy/shell.json"
-beeper-omarchy start; sleep 6
+mkdir -p "$XDG_CONFIG_HOME/omarchy"; echo '{"bar":{"layout":{"right":[{"id":"io.github.davszp.omarchy-beeper","liveTheming":true}]}}}' >"$XDG_CONFIG_HOME/omarchy/shell.json"
+omarchy-beeper start; sleep 6
 check "starts hidden" "$(visible)" ""
-beeper-omarchy status
+omarchy-beeper status
 for i in 1 2 3 4 5 6; do
   check "hidden before open $i" "$(visible)" ""
-  t=$(date +%s%N); beeper-omarchy open; wait_for && echo "open $(ms "$t") ms"
+  t=$(date +%s%N); omarchy-beeper open; wait_for && echo "open $(ms "$t") ms"
   sleep .4
-  read -r _ name _ <"$XDG_RUNTIME_DIR/beeper-omarchy.tray"
+  read -r _ name _ <"$XDG_RUNTIME_DIR/omarchy-beeper.tray"
   kill -0 "$(pgrep -xo beepertexts)" || { echo "FAIL Beeper is gone"; tail -n 15 "$XDG_CONFIG_HOME"/BeeperTexts/logs/browser/*; exit 1; }
   (( i == 6 )) || { python3 "$HERE/hide.py" "$name" >/dev/null; sleep .5; }
 done
 for name in old-bone tokyo-night catppuccin-latte white retro-82 gruvbox; do
-  theme "$name"; t=$(date +%s%N); beeper-omarchy sync && echo "sync $name $(ms "$t") ms" || fail=1
+  theme "$name"; t=$(date +%s%N); omarchy-beeper sync && echo "sync $name $(ms "$t") ms" || fail=1
   sleep .3; import -window root -crop 330x620+560+300 +repage "$OUT/shot-$name.png"
   want=$(sed -n 's/^  --color-surface: \(#[0-9a-f]*\).*/\1/p' "$CSS/$name.css")
   check "$name on screen" "$(magick "$OUT/shot-$name.png" -format %c histogram:info: | grep -ci "$want")" 1
 done
-beeper-omarchy sync "Liberation Mono"; sleep .3; import -window root -crop 330x620+560+300 +repage "$OUT/shot-font.png"
+omarchy-beeper sync "Liberation Mono"; sleep .3; import -window root -crop 330x620+560+300 +repage "$OUT/shot-font.png"
 C=$XDG_CONFIG_HOME; mkdir -p "$C"/{alacritty,foot,ghostty,kitty,omarchy}
 size() { # <terminal> <desktop id> <expected points, or none>
-  echo "$2" >"$C/xdg-terminals.list"; beeper-omarchy sync
+  echo "$2" >"$C/xdg-terminals.list"; omarchy-beeper sync
   local want=""; [[ $3 == none ]] || want="custom-font-size: $(awk "BEGIN { printf \"%.2f\", $3 * 4 / 3 / 0.8125 }")"
   check "$1 at $3" "$(grep -o 'custom-font-size: [0-9.]*' "$C/BeeperTexts/custom.css")" "$want"
 }
@@ -42,9 +42,9 @@ size "foot, no config" foot.desktop 8; echo "font=JetBrainsMono Nerd Font:size=9
 size "kitty, no config" kitty.desktop 11; echo "font_size        10.0" >"$C/kitty/kitty.conf"; size kitty kitty.desktop 10
 size "alacritty, no config" Alacritty.desktop 11.25
 printf '[window]\nsize = 99\n[font]\nsize = 13 # pt\n[font.normal]\nfamily = "x"\n' >"$C/alacritty/alacritty.toml"; size alacritty Alacritty.desktop 13
-echo '{"bar":{"layout":{"right":[{"id":"io.github.davszp.beeper","liveTheming":true,"followTerminalFontSize":false}]}}}' >"$C/omarchy/shell.json"; size "switched off" Alacritty.desktop none
+echo '{"bar":{"layout":{"right":[{"id":"io.github.davszp.omarchy-beeper","liveTheming":true,"followTerminalFontSize":false}]}}}' >"$C/omarchy/shell.json"; size "switched off" Alacritty.desktop none
 part() { # <settings> <expected: theme font size>
-  echo "{\"bar\":{\"layout\":{\"right\":[{\"id\":\"io.github.davszp.beeper\",\"liveTheming\":true$1}]}}}" >"$C/omarchy/shell.json"; beeper-omarchy sync
+  echo "{\"bar\":{\"layout\":{\"right\":[{\"id\":\"io.github.davszp.omarchy-beeper\",\"liveTheming\":true$1}]}}}" >"$C/omarchy/shell.json"; omarchy-beeper sync
   local f="$C/BeeperTexts/custom.css" got=""
   grep -q -- '--color-surface:' "$f" && got+="theme "; grep -q -- '--omarchy-font:' "$f" && got+="font "; grep -q custom-font-size "$f" && got+="size "
   check "settings {${1#,}}" "$got" "$2"
@@ -55,22 +55,22 @@ part ',"followTheme":false,"followFont":false,"followTerminalFontSize":false' ""
 part "" "theme font size "
 # Nothing but our template with plain colors may come from a theme.
 T=$XDG_STATE_HOME/omarchy/current/theme/beeper.css; cp "$T" "$B/good.css"
-hostile() { beeper-omarchy sync 2>/dev/null; check "refused: $1" "$(grep -c 'evil' "$C/BeeperTexts/custom.css")" 0; cp "$B/good.css" "$T"; }
+hostile() { omarchy-beeper sync 2>/dev/null; check "refused: $1" "$(grep -c 'evil' "$C/BeeperTexts/custom.css")" 0; cp "$B/good.css" "$T"; }
 echo 'body { background: url(http://evil/) }' >>"$T"; hostile "added rule"
 sed -i '0,/#[0-9a-fA-F]\{6\}/s||url(http://evil/)|' "$T"; hostile "url as a color"
 echo '@import url(http://evil/);' >"$T"; hostile "another file"
-beeper-omarchy sync $'x\n"; } body { background: url(http://evil/) } /*'
+omarchy-beeper sync $'x\n"; } body { background: url(http://evil/) } /*'
 check "font name stays a string" "$(grep -c '^  --omarchy-font: "[^"]*";$' "$C/BeeperTexts/custom.css")" 1
 heard() { cat "$XDG_CONFIG_HOME"/BeeperTexts/logs/browser/* | grep -c 'second instance'; }
-read -r _ name _ <"$XDG_RUNTIME_DIR/beeper-omarchy.tray"; python3 "$HERE/hide.py" "$name" >/dev/null; sleep .5
-n=$(heard); t=$(date +%s%N); beeper-omarchy open 'beeper://select-thread/signal/a%3Ab' & wait_for && echo "open with a link $(ms "$t") ms"
+read -r _ name _ <"$XDG_RUNTIME_DIR/omarchy-beeper.tray"; python3 "$HERE/hide.py" "$name" >/dev/null; sleep .5
+n=$(heard); t=$(date +%s%N); omarchy-beeper open 'beeper://select-thread/signal/a%3Ab' & wait_for && echo "open with a link $(ms "$t") ms"
 for _ in $(seq 200); do (( $(heard) > n )) && break; sleep .01; done; echo "link delivered $(ms "$t") ms"; check "a link arrives" "$(( $(heard) > n ))" 1
-beeper-omarchy open --evil 2>/dev/null; check "refused: a flag as a link" "$?" 1
-beeper-omarchy sync; check "good theme accepted again" "$(grep -c -- '--color-surface:' "$C/BeeperTexts/custom.css")" 1
-check "custom.css saved" "$(head -c 21 "$XDG_CONFIG_HOME/BeeperTexts/custom.css")" "/* beeper-omarchy: ge"
+omarchy-beeper open --evil 2>/dev/null; check "refused: a flag as a link" "$?" 1
+omarchy-beeper sync; check "good theme accepted again" "$(grep -c -- '--color-surface:' "$C/BeeperTexts/custom.css")" 1
+check "custom.css saved" "$(head -c 21 "$XDG_CONFIG_HOME/BeeperTexts/custom.css")" "/* omarchy-beeper: ge"
 check "no debugging port" "$(ss -Hltn | grep -vc 23373)" 0
 check "one Beeper" "$(pgrep -xc beepertexts | awk '{print ($1>0)}')" 1
-main=$(pgrep -xo beepertexts); read -r helper _ <"$XDG_RUNTIME_DIR/beeper-omarchy.live"
+main=$(pgrep -xo beepertexts); read -r helper _ <"$XDG_RUNTIME_DIR/omarchy-beeper.live"
 for p in $main $helper; do for fd in "/proc/$p/fd/"*; do
   [[ $(readlink "$fd") == pipe:* && ${fd##*/} == [34] ]] && { echo "FAIL a pipe others could open: $fd"; fail=1; }
 done; done
@@ -83,7 +83,7 @@ for f in "34":
 print(n)' "$main")" 0
 kill -USR1 "$helper"; kill -USR1 "$helper"; kill -USR1 "$helper"; mv "$C/BeeperTexts/custom.css" "$B/css"; kill -USR1 "$helper"; sleep .5
 check "helper survives a missing file" "$(kill -0 "$helper" && kill -0 "$main" && echo yes)" yes
-mv "$B/css" "$C/BeeperTexts/custom.css"; beeper-omarchy sync; check "and carries on" $? 0
-beeper-omarchy status; beeper-omarchy quit; sleep 1.5
-check "helper ends with Beeper" "$(kill -0 "$helper" 2>/dev/null || echo gone; ls "$XDG_RUNTIME_DIR/beeper-omarchy.live" 2>/dev/null)" gone
+mv "$B/css" "$C/BeeperTexts/custom.css"; omarchy-beeper sync; check "and carries on" $? 0
+omarchy-beeper status; omarchy-beeper quit; sleep 1.5
+check "helper ends with Beeper" "$(kill -0 "$helper" 2>/dev/null || echo gone; ls "$XDG_RUNTIME_DIR/omarchy-beeper.live" 2>/dev/null)" gone
 exit $fail

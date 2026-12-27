@@ -17,10 +17,10 @@ OMARCHY=$HOME/.config/omarchy
 HYPR=$HOME/.config/hypr
 UNITS=$HOME/.config/systemd/user
 SHELL_JSON=$OMARCHY/shell.json
-PLUGIN=io.github.davszp.beeper
+PLUGIN=io.github.davszp.omarchy-beeper
 BEEPER_CONFIG=$HOME/.config/BeeperTexts/config.json
 DESKTOP=$HOME/.local/share/applications/beeper.desktop
-STATE=$HOME/.local/state/beeper-omarchy
+STATE=$HOME/.local/state/omarchy-beeper
 PLUGIN_DIR=$OMARCHY/plugins/$PLUGIN
 SETUP=1 # raise when an update needs the setup to run again, here and in Model.js
 CURRENT=$HOME/.local/state/omarchy/current/theme
@@ -33,14 +33,14 @@ HERE=$(dirname "$(readlink -f "$0")")
 [[ $HERE != "$(readlink -f "$STATE")" ]] || HERE=$(<"$STATE/source")
 
 LINKS=(
-  "bin/beeper-omarchy $HOME/.local/bin/beeper-omarchy"
+  "bin/omarchy-beeper $HOME/.local/bin/omarchy-beeper"
   "themed/beeper.css.tpl $OMARCHY/themed/beeper.css.tpl"
   "hooks/font-set $OMARCHY/hooks/font-set.d/beeper"
-  "systemd/beeper-omarchy.path $UNITS/beeper-omarchy.path"
-  "systemd/beeper-omarchy.service $UNITS/beeper-omarchy.service"
+  "systemd/omarchy-beeper.path $UNITS/omarchy-beeper.path"
+  "systemd/omarchy-beeper.service $UNITS/omarchy-beeper.service"
   "hypr/beeper.lua $HYPR/beeper.lua"
 )
-COPIES=("$UNITS/beeper-omarchy-cleanup.path" "$UNITS/beeper-omarchy-cleanup.service")
+COPIES=("$UNITS/omarchy-beeper-cleanup.path" "$UNITS/omarchy-beeper-cleanup.service")
 
 # mkdir -p that remembers which folders are new.
 make_dir() {
@@ -203,7 +203,7 @@ fail() { echo "$*" >&2; exit 1; }
 # What the panel shows while it waits: working, done, or failed and why.
 report() {
   local code=$?
-  if (( code == 0 )); then echo "done"; else echo "failed: $(tail -n1 "$RUNTIME/beeper-omarchy.log")"; fi >"$RUNTIME/beeper-omarchy.setup"
+  if (( code == 0 )); then echo "done"; else echo "failed: $(tail -n1 "$RUNTIME/omarchy-beeper.log")"; fi >"$RUNTIME/omarchy-beeper.setup"
 }
 
 uninstall() {
@@ -211,11 +211,11 @@ uninstall() {
   if [[ -f $STATE/access-helper ]]; then /usr/bin/python3 -I "$STATE/access-helper" disconnect || true; fi
   quit_beeper
   if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
-    systemctl --user disable --now beeper-omarchy.path beeper-omarchy-cleanup.path 2>/dev/null || true
+    systemctl --user disable --now omarchy-beeper.path omarchy-beeper-cleanup.path 2>/dev/null || true
     # Not stopped: this may be running in it.
-    systemctl --user disable beeper-omarchy-cleanup.service 2>/dev/null || true
-    systemctl --user stop beeper-omarchy.service 2>/dev/null || true
-    systemctl --user reset-failed beeper-omarchy.path beeper-omarchy.service 2>/dev/null || true
+    systemctl --user disable omarchy-beeper-cleanup.service 2>/dev/null || true
+    systemctl --user stop omarchy-beeper.service 2>/dev/null || true
+    systemctl --user reset-failed omarchy-beeper.path omarchy-beeper.service 2>/dev/null || true
   fi
 
   hyprland_edit drop_require
@@ -239,10 +239,10 @@ uninstall() {
   for target in "${COPIES[@]}"; do
     grep -qs "Beeper plugin" "$target" && rm "$target"
   done
-  grep -qs "^Exec=$HOME/.local/bin/beeper-omarchy" "$DESKTOP" && rm "$DESKTOP"
+  grep -qs "^Exec=$HOME/.local/bin/omarchy-beeper" "$DESKTOP" && rm "$DESKTOP"
   css=$HOME/.config/BeeperTexts/custom.css
-  [[ -f $css ]] && head -n1 "$css" | grep -q beeper-omarchy && rm "$css"
-  rm -f "$CURRENT/beeper.css" "$RUNTIME"/beeper-omarchy.{live,lock,tray,setup,log,access,reply}
+  [[ -f $css ]] && head -n1 "$css" | grep -q omarchy-beeper && rm "$css"
+  rm -f "$CURRENT/beeper.css" "$RUNTIME"/omarchy-beeper.{live,lock,tray,setup,log,access,reply}
 
   # Files of the user's own that ours took the place of.
   for target in "${LINKS[@]#* }" "$DESKTOP" "$css"; do
@@ -269,8 +269,8 @@ case "${1:-}" in
   --live-theming) LIVE=true ;;
   --no-live-theming) LIVE=false ;;
   --panel)
-    echo working >"$RUNTIME/beeper-omarchy.setup"
-    exec >"$RUNTIME/beeper-omarchy.log" 2>&1
+    echo working >"$RUNTIME/omarchy-beeper.setup"
+    exec >"$RUNTIME/omarchy-beeper.log" 2>&1
     trap report EXIT
     LIVE="" RESTART=true
     ;;
@@ -286,7 +286,7 @@ case "${1:-}" in
 esac
 
 [[ -f /usr/share/applications/beeper.desktop ]] || fail "Beeper is not installed. It is the package beeper-bin."
-[[ $(readlink -f "$PLUGIN_DIR") == "$HERE" ]] || fail "Add the plugin first: omarchy plugin add <this repository> --enable"
+[[ $(readlink -f "$PLUGIN_DIR") == "$HERE" ]] || fail "Add the plugin first: omarchy plugin add https://github.com/davszp/omarchy-beeper --enable"
 if [[ $LIVE == ask ]]; then
   LIVE=$(ask_live_theming) || fail "Cancelled, nothing was changed."
 fi
@@ -315,9 +315,9 @@ edit_json "$BEEPER_CONFIG" '.launch_app_minimized = true'
 
 # App launcher and beeper:// links.
 make_dir "${DESKTOP%/*}"
-grep -qs "^Exec=$HOME/.local/bin/beeper-omarchy" "$DESKTOP" || keep_original "$DESKTOP"
+grep -qs "^Exec=$HOME/.local/bin/omarchy-beeper" "$DESKTOP" || keep_original "$DESKTOP"
 while IFS= read -r line; do
-  [[ $line != Exec=* ]] || line="Exec=$HOME/.local/bin/beeper-omarchy open %U"
+  [[ $line != Exec=* ]] || line="Exec=$HOME/.local/bin/omarchy-beeper open %U"
   printf '%s\n' "$line"
 done </usr/share/applications/beeper.desktop >"$DESKTOP"
 
@@ -327,8 +327,8 @@ hyprland_edit add_require
 if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   hyprctl eval "$(grep '^o.window' "$HERE/hypr/beeper.lua")"
   systemctl --user daemon-reload
-  systemctl --user enable --now beeper-omarchy.path beeper-omarchy-cleanup.path
-  systemctl --user enable beeper-omarchy-cleanup.service
+  systemctl --user enable --now omarchy-beeper.path omarchy-beeper-cleanup.path
+  systemctl --user enable omarchy-beeper-cleanup.service
 fi
 
 # With this at 0, any program of yours can take over any other by debugging it.
@@ -343,7 +343,7 @@ echo "$SETUP" >"$STATE/installed"
 
 if $RESTART; then
   # Only a Beeper that was open comes back.
-  if $WAS_RUNNING; then "$HERE/bin/beeper-omarchy" open; fi
+  if $WAS_RUNNING; then "$HERE/bin/omarchy-beeper" open; fi
 elif [[ $(live_choice) != "$LIVE" ]]; then
   echo "Installed, but the live theming choice could not be saved in $SHELL_JSON, so it stays off." >&2
 elif [[ $LIVE == true ]]; then

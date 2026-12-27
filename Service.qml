@@ -49,10 +49,10 @@ Scope {
   // Off unless switched on there and allowed in Beeper.
   readonly property string home: Quickshell.env("HOME")
   readonly property string folder: decodeURIComponent(String(Qt.resolvedUrl(".")).replace(/^file:\/\//, ""))
-  readonly property WatchedFile access: WatchedFile { path: root.home + "/.local/state/beeper-omarchy/connected" }
+  readonly property WatchedFile access: WatchedFile { path: root.home + "/.local/state/omarchy-beeper/connected" }
   // Written while access is asked for. Its folder always exists, the other's not.
   readonly property WatchedFile asking: WatchedFile {
-    path: Quickshell.env("XDG_RUNTIME_DIR") + "/beeper-omarchy.access"
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-beeper.access"
     onTextChanged: root.access.reread()
   }
   readonly property bool enabled: settings.messageNotifications === true && access.text.trim() === "yes"
@@ -133,7 +133,7 @@ Scope {
   // down the pipe, where other programs cannot see them.
   Process {
     id: helper
-    command: [root.folder + "bin/beeper-omarchy-reply", "run"]
+    command: [root.folder + "bin/omarchy-beeper-reply", "run"]
     stdinEnabled: true
     stdout: SplitParser { onRead: function(line) { root.heard(JSON.parse(line)) } }
     stderr: SplitParser { onRead: function(line) { console.error(line) } }
@@ -252,8 +252,8 @@ Scope {
   }
 
   // A line in a pipe: starting a Quickshell client for each card took 50 ms.
-  readonly property string beeper: home + "/.local/bin/beeper-omarchy"
-  readonly property string pipe: Quickshell.env("XDG_RUNTIME_DIR") + "/beeper-omarchy.reply"
+  readonly property string beeper: home + "/.local/bin/omarchy-beeper"
+  readonly property string pipe: Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-beeper.reply"
   Process {
     running: root.enabled
     command: ["bash", "-c", "rm -f \"$1\"; mkfifo -m 600 \"$1\" && exec cat <>\"$1\"", "reply", root.pipe]
@@ -360,9 +360,9 @@ Scope {
   }
   Timer { id: flash; interval: 1200; onTriggered: root.notice = "" }
 
-  // For a shortcut of your own: omarchy-shell io.github.davszp.beeper.reply latest
+  // For a shortcut of your own: omarchy-shell io.github.davszp.omarchy-beeper.reply latest
   IpcHandler {
-    target: "io.github.davszp.beeper.reply"
+    target: "io.github.davszp.omarchy-beeper.reply"
     function latest(): string { var id = root.newest(true) || root.newest(false); return id ? root.open(id) : "none" }
   }
 

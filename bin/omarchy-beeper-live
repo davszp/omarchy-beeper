@@ -111,7 +111,7 @@ def main():
     beeper, remote = start(command)
 
     def report(applied):
-        # What `beeper-omarchy sync` and `status` read: pids, and the CSS in use.
+        # What `omarchy-beeper sync` and `status` read: pids, and the CSS in use.
         new = f"{state_path}.{os.getpid()}"
         with open(new, "w") as file:
             file.write(f"{os.getpid()} {beeper.pid} {applied}\n")
@@ -124,13 +124,13 @@ def main():
                 css = file.read()
             report(hashlib.sha256(css).hexdigest() if apply(remote, css.decode()) else "failed")
         except Exception as error:
-            print(f"beeper-omarchy-live: {error}", file=sys.stderr)
+            print(f"omarchy-beeper-live: {error}", file=sys.stderr)
             report("failed")
 
     try:
         remote.call("Browser.getVersion", timeout=30)
     except Exception as error:
-        print(f"beeper-omarchy-live: {error}", file=sys.stderr)
+        print(f"omarchy-beeper-live: {error}", file=sys.stderr)
     report("ready")
 
     while beeper.poll() is None:

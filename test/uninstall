@@ -5,7 +5,7 @@ if [[ ${1:-} != "--inside" ]]; then
   exec env -u HYPRLAND_INSTANCE_SIGNATURE -u XDG_STATE_HOME -u XDG_CONFIG_HOME -u WAYLAND_DISPLAY -u DISPLAY \
     unshare -r -n --pid --fork --mount-proc "$(readlink -f "$0")" --inside
 fi
-here=$(dirname "$(dirname "$(readlink -f "$0")")"); id=io.github.davszp.beeper; theme=$HOME/.local/state/omarchy/current/theme/colors.toml
+here=$(dirname "$(dirname "$(readlink -f "$0")")"); id=io.github.davszp.omarchy-beeper; theme=$HOME/.local/state/omarchy/current/theme/colors.toml
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0
 snap() { (cd "$HOME" && find . -printf '%p %y %m %l ' \( -type f -exec sha256sum {} \; -o -printf '\n' \) | sort); }
 home() {
@@ -24,32 +24,32 @@ add() {
 same() { if diff <(echo "$2") <(snap); then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 go() { "$(plugin)/install" "$@" >/dev/null </dev/null || { echo "FAIL install $*"; fail=1; }; }
 
-home fresh; before=$(snap); go --live-theming; "$HOME/.local/bin/beeper-omarchy" sync; go --uninstall; same "fresh system" "$before"
-before=$(snap); go; go --live-theming; go --no-live-theming; "$HOME/.local/bin/beeper-omarchy" sync; go --uninstall; same "installed three times" "$before"
+home fresh; before=$(snap); go --live-theming; "$HOME/.local/bin/omarchy-beeper" sync; go --uninstall; same "fresh system" "$before"
+before=$(snap); go; go --live-theming; go --no-live-theming; "$HOME/.local/bin/omarchy-beeper" sync; go --uninstall; same "installed three times" "$before"
 before=$(snap); go --uninstall; same "uninstall without install" "$before"
 
 home panel; before=$(snap); go --panel
-got="$(cat "$HOME/run/beeper-omarchy.setup") $(cat "$HOME/.local/state/beeper-omarchy/installed")"; [[ $got == "done 1" ]] && echo "ok   the panel hears that it is done" || { echo "FAIL panel: $got"; fail=1; }
-"$HOME/.local/bin/beeper-omarchy" sync; go --uninstall; same "set up from the panel" "$before"
+got="$(cat "$HOME/run/omarchy-beeper.setup") $(cat "$HOME/.local/state/omarchy-beeper/installed")"; [[ $got == "done 1" ]] && echo "ok   the panel hears that it is done" || { echo "FAIL panel: $got"; fail=1; }
+"$HOME/.local/bin/omarchy-beeper" sync; go --uninstall; same "set up from the panel" "$before"
 
 # "omarchy plugin remove" deletes the folder and the bar entry, nothing else.
 remove() { rm -r "$(plugin)"; jq --arg id $id 'del(.bar.layout[][] | select(.id? == $id))' "$HOME/.config/omarchy/shell.json" >"$T/j"; cat "$T/j" >"$HOME/.config/omarchy/shell.json"; }
 home removed; cp -a "$HOME" "$T/keep"; remove; before=$(snap); rm -rf "$HOME"; mv "$T/keep" "$HOME"
-go --live-theming; "$HOME/.local/bin/beeper-omarchy" sync; cleanup=$HOME/.local/state/beeper-omarchy/cleanup
+go --live-theming; "$HOME/.local/bin/omarchy-beeper" sync; cleanup=$HOME/.local/state/omarchy-beeper/cleanup
 with=$(snap); CLEANUP_WAIT=0 bash "$cleanup" --if-removed; same "nothing happens while the plugin is there" "$with"
 remove; CLEANUP_WAIT=0 bash "$cleanup" --if-removed >/dev/null || { echo "FAIL cleanup"; fail=1; }; same "plugin removed without uninstalling" "$before"
 
 home off; echo '/* my css */' >"$HOME/.config/BeeperTexts/custom.css"; go --no-live-theming
-jq '(.bar.layout[][] | objects | select(.id == "io.github.davszp.beeper")) += {followTheme:false,followFont:false,followTerminalFontSize:false}' "$HOME/.config/omarchy/shell.json" >"$T/j"; cat "$T/j" >"$HOME/.config/omarchy/shell.json"
-"$HOME/.local/bin/beeper-omarchy" sync; "$HOME/.local/bin/beeper-omarchy" sync
+jq '(.bar.layout[][] | objects | select(.id == "io.github.davszp.omarchy-beeper")) += {followTheme:false,followFont:false,followTerminalFontSize:false}' "$HOME/.config/omarchy/shell.json" >"$T/j"; cat "$T/j" >"$HOME/.config/omarchy/shell.json"
+"$HOME/.local/bin/omarchy-beeper" sync; "$HOME/.local/bin/omarchy-beeper" sync
 [[ $(<"$HOME/.config/BeeperTexts/custom.css") == '/* my css */' ]] && echo "ok   all theming off: Beeper's look is untouched" || { echo "FAIL theming off"; head -5 "$HOME/.config/BeeperTexts/custom.css"; fail=1; }
 
 home own; mkdir -p "$HOME"/.local/{bin,share/applications} "$HOME/.config/omarchy/hooks/font-set.d"
 echo '/* my css */' >"$HOME/.config/BeeperTexts/custom.css"; printf '[Desktop Entry]\nExec=mine\n' >"$HOME/.local/share/applications/beeper.desktop"
-echo '#!/bin/bash' >"$HOME/.local/bin/beeper-omarchy"; chmod 700 "$HOME/.local/bin/beeper-omarchy"; echo hook >"$HOME/.config/omarchy/hooks/font-set.d/other"
+echo '#!/bin/bash' >"$HOME/.local/bin/omarchy-beeper"; chmod 700 "$HOME/.local/bin/omarchy-beeper"; echo hook >"$HOME/.config/omarchy/hooks/font-set.d/other"
 printf '{"launch_app_minimized":false}' >"$HOME/.config/BeeperTexts/config.json"; chmod 600 "$HOME/.config/BeeperTexts/config.json"
 printf -- '-- mine\n\n\n-- no newline' >"$HOME/.config/hypr/hyprland.lua"
-before=$(snap); go --live-theming; "$HOME/.local/bin/beeper-omarchy" sync; go --uninstall; same "own files in the same places" "$before"
+before=$(snap); go --live-theming; "$HOME/.local/bin/omarchy-beeper" sync; go --uninstall; same "own files in the same places" "$before"
 
 home changed; go --live-theming
 echo '-- added later' >>"$HOME/.config/hypr/hyprland.lua"; echo x >"$HOME/.config/omarchy/themed/other.tpl"
@@ -62,9 +62,9 @@ if [[ $got == $'-- mine\n-- added later\nother.tpl\n{"zoom":1,"b":2,"later":1}\n
 ip link set lo up; /usr/bin/python3 -I "$here/test/fake-beeper-api.py" "$T/asked" "$T" & sleep .5
 for how in uninstall removed; do
   home "reply-$how"; if [[ $how == removed ]]; then cp -a "$HOME" "$T/keep"; remove; before=$(snap); rm -rf "$HOME"; mv "$T/keep" "$HOME"; else before=$(snap); fi
-  go --no-live-theming; mv "$HOME/.local/bin/beeper-omarchy" "$T/link"; ln -s /usr/bin/true "$HOME/.local/bin/beeper-omarchy"   # no real Beeper
-  "$(plugin)/bin/beeper-omarchy-reply" connect 2>/dev/null; mv -f "$T/link" "$HOME/.local/bin/beeper-omarchy"; had=$(curl -s -d '{}' http://127.0.0.1:23373/test/x | jq .keys); mkfifo "$HOME/run/beeper-omarchy.reply"
-  if [[ $how == removed ]]; then remove; CLEANUP_WAIT=0 bash "$HOME/.local/state/beeper-omarchy/cleanup" --if-removed >/dev/null; else go --uninstall; fi
+  go --no-live-theming; mv "$HOME/.local/bin/omarchy-beeper" "$T/link"; ln -s /usr/bin/true "$HOME/.local/bin/omarchy-beeper"   # no real Beeper
+  "$(plugin)/bin/omarchy-beeper-reply" connect 2>/dev/null; mv -f "$T/link" "$HOME/.local/bin/omarchy-beeper"; had=$(curl -s -d '{}' http://127.0.0.1:23373/test/x | jq .keys); mkfifo "$HOME/run/omarchy-beeper.reply"
+  if [[ $how == removed ]]; then remove; CLEANUP_WAIT=0 bash "$HOME/.local/state/omarchy-beeper/cleanup" --if-removed >/dev/null; else go --uninstall; fi
   same "quick reply, $how: nothing left" "$before"
   got="$had $(curl -s -d '{}' http://127.0.0.1:23373/test/x | jq .keys)"; [[ $got == "1 0" ]] && echo "ok   and its access given back" || { echo "FAIL access: $got"; fail=1; }
 done

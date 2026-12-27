@@ -17,13 +17,13 @@ X
 shot() { sleep 1; xdotool mousemove 1 1; import -window root -crop 330x150+560+765 +repage "$OUT/font-$1.png"; }
 same() { [[ $(magick compare -metric AE "$OUT/font-$1.png" "$OUT/font-$2.png" null: 2>&1 | awk '{ print int($1) }') -lt 50 ]] && echo same || echo different; }
 check() { if [[ $2 == "$3" ]]; then echo "ok   $1 ($2)"; else echo "FAIL $1: got '$2', want '$3'"; fail=1; fi; }
-begin() { beeper-omarchy start; sleep 6; beeper-omarchy open; sleep 2; }
+begin() { omarchy-beeper start; sleep 6; omarchy-beeper open; sleep 2; }
 mkdir -p "$XDG_CONFIG_HOME/omarchy"
-echo '{"bar":{"layout":{"right":[{"id":"io.github.davszp.beeper","liveTheming":true,"followTheme":false}]}}}' >"$XDG_CONFIG_HOME/omarchy/shell.json"
+echo '{"bar":{"layout":{"right":[{"id":"io.github.davszp.omarchy-beeper","liveTheming":true,"followTheme":false}]}}}' >"$XDG_CONFIG_HOME/omarchy/shell.json"
 echo '{"launch_app_minimized": true}' >"$XDG_CONFIG_HOME/BeeperTexts/config.json"
 rule "$from"; begin; shot before
-rule "$to"; beeper-omarchy sync "$to"; shot live
-beeper-omarchy quit; sleep 2; begin; shot fresh
+rule "$to"; omarchy-beeper sync "$to"; shot live
+omarchy-beeper quit; sleep 2; begin; shot fresh
 check "the two fonts look different" "$(same before fresh)" different
 check "a live switch looks like a fresh start" "$(same live fresh)" same
 exit $fail

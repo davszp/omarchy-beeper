@@ -1,12 +1,12 @@
 [Unit]
 Description=Put everything back after the Beeper plugin was removed
-ConditionPathExists=!%h/.config/omarchy/plugins/io.github.davszp.beeper/manifest.json
+ConditionPathExists=!%h/.config/omarchy/plugins/io.github.davszp.omarchy-beeper/manifest.json
 
 # "omarchy plugin remove" only deletes the plugin's folder, so this is a copy
 # outside it. Also runs at login, for a removal that nobody was there to see.
 [Service]
 Type=oneshot
-ExecStart=/bin/bash %h/.local/state/beeper-omarchy/cleanup --if-removed
+ExecStart=/bin/bash %h/.local/state/omarchy-beeper/cleanup --if-removed
 # The Beeper it starts again has to outlive it.
 KillMode=process
 

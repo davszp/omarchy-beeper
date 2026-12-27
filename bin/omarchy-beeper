@@ -11,7 +11,7 @@
 # status       what is running, and whether live theming is available
 #
 # With live theming, a choice made at install, Beeper is started by
-# beeper-omarchy-live, which alone can reach Chromium's remote control. `sync`
+# omarchy-beeper-live, which alone can reach Chromium's remote control. `sync`
 # writes the CSS and tells it to look.
 
 set -uo pipefail
@@ -21,10 +21,10 @@ THEME_CSS=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/theme/beeper.css
 CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
 CUSTOM_CSS=$CONFIG/BeeperTexts/custom.css
 TEMPLATE=$(dirname "$(dirname "$(readlink -f "$0")")")/themed/beeper.css.tpl
-TRAY_CACHE=$RUNTIME/beeper-omarchy.tray
-LIVE=$RUNTIME/beeper-omarchy.live
-LIVE_HELPER=$(dirname "$(readlink -f "$0")")/beeper-omarchy-live
-MARK="/* beeper-omarchy: generated, edits are overwritten */"
+TRAY_CACHE=$RUNTIME/omarchy-beeper.tray
+LIVE=$RUNTIME/omarchy-beeper.live
+LIVE_HELPER=$(dirname "$(readlink -f "$0")")/omarchy-beeper-live
+MARK="/* omarchy-beeper: generated, edits are overwritten */"
 
 # The oldest is the main process; the rest are Chromium's children. The tray
 # cache already knows it, which saves scanning every process on each click.
@@ -97,13 +97,13 @@ corner_radius() {
 
 # Whether one of the bar widget's settings is on. All are, unless switched off.
 setting_on() {
-  ! jq -e --arg key "$1" 'any(.. | objects | select(.id? == "io.github.davszp.beeper"); .[$key] == false)' "$CONFIG/omarchy/shell.json" >/dev/null 2>&1
+  ! jq -e --arg key "$1" 'any(.. | objects | select(.id? == "io.github.davszp.omarchy-beeper"); .[$key] == false)' "$CONFIG/omarchy/shell.json" >/dev/null 2>&1
 }
 
 # Whether the user chose live theming at install. It needs Chromium's
 # remote control, so without a clear yes it is off.
 live_theming() {
-  jq -e 'any(.. | objects | select(.id? == "io.github.davszp.beeper"); .liveTheming == true)' "$CONFIG/omarchy/shell.json" >/dev/null 2>&1
+  jq -e 'any(.. | objects | select(.id? == "io.github.davszp.omarchy-beeper"); .liveTheming == true)' "$CONFIG/omarchy/shell.json" >/dev/null 2>&1
 }
 
 # The font size, in points, of the terminal set as Omarchy's default. Each falls
@@ -230,7 +230,7 @@ CSS
 
 # custom.css is what Beeper loads at startup, so the next start is themed too.
 save_css() {
-  local css=$1 tmp original=$HOME/.local/state/beeper-omarchy/original$CUSTOM_CSS
+  local css=$1 tmp original=$HOME/.local/state/omarchy-beeper/original$CUSTOM_CSS
 
   mkdir -p "${CUSTOM_CSS%/*}"
   if [[ -e $CUSTOM_CSS && $(head -n1 "$CUSTOM_CSS") != "$MARK" ]]; then
@@ -250,7 +250,7 @@ live_helper() {
 
   read -r helper child _ 2>/dev/null <"$LIVE" || return 1
   [[ $helper =~ ^[0-9]+$ && $child == "$(beeper_pid)" ]] || return 1
-  grep -qa beeper-omarchy-live "/proc/$helper/cmdline" 2>/dev/null || return 1
+  grep -qa omarchy-beeper-live "/proc/$helper/cmdline" 2>/dev/null || return 1
   echo "$helper"
 }
 
@@ -274,7 +274,7 @@ sync_theme() {
 
   # One at a time, reading the theme inside the lock, so the last run always
   # applies the newest theme.
-  exec {lock}>"$RUNTIME/beeper-omarchy.lock"
+  exec {lock}>"$RUNTIME/omarchy-beeper.lock"
   flock "$lock"
 
   css=$(build_css "${1:-}") || return 0
@@ -395,7 +395,7 @@ case "$command" in
   exec) exec_beeper "$@" ;;
   status) show_status ;;
   *)
-    echo "Usage: beeper-omarchy <open [url]|start|quit|restart|sync [font]|status>" >&2
+    echo "Usage: omarchy-beeper <open [url]|start|quit|restart|sync [font]|status>" >&2
     exit 1
     ;;
 esac

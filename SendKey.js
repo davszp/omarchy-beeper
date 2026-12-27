@@ -3,7 +3,7 @@
 // Which key sends a quick reply: the one Beeper uses, or one of your own.
 // Keys are written as Beeper writes them, such as "ctrl+enter".
 
-var ID = "io.github.davszp.beeper"
+var ID = "io.github.davszp.omarchy-beeper"
 var OPEN = "ctrl+o"   // in the reply field: go on in Beeper
 var MODIFIERS = ["ctrl", "alt", "shift", "command"]
 var ALIASES = { control: "ctrl", mod: "ctrl", option: "alt", meta: "command", "return": "enter", esc: "escape" }

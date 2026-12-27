@@ -21,6 +21,6 @@ X
 dbus-daemon --config-file="$B/bus.conf" --nofork & sleep .3
 [[ -n ${NO_TRAY_HOST:-} ]] || { /usr/bin/python3 "$here/tray-host.py" & sleep .4; }
 "$@"; code=$?
-beeper-omarchy quit; sleep 1
+omarchy-beeper quit; sleep 1
 rm -rf "$B"
 exit $code
