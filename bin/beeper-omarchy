@@ -157,6 +157,26 @@ theme_css_is_ours() {
   ' "$TEMPLATE" "$THEME_CSS"
 }
 
+# The font's files by their exact names, as "Omarchy Font". Omarchy's fontconfig
+# rule puts the font chosen last in place of most other monospace fonts, and a
+# running Beeper keeps the rule it started with: asked for the new font by family,
+# it goes on showing the old one. Exact names skip that rule. Variable fonts have
+# no usable exact name, so those are left to the family name.
+font_faces() {
+  local family=${1//\\/\\\\}
+
+  family=${family//-/\\-} family=${family//:/\\:} family=${family//,/\\,}
+  fc-list ":family=$family" -f '%{weight}|%{slant}|%{width}|%{index}|%{variable}|%{postscriptname}\n' 2>/dev/null | LC_ALL=C sort -t'|' -k1,1n -k2,2n | awk -F'|' '
+    BEGIN {
+      split("0 100 40 200 50 300 80 400 100 500 180 600 200 700 205 800 210 900", pair, " ")
+      for (i = 1; i in pair; i += 2) css[pair[i]] = pair[i + 1]
+    }
+    # Upright, or italic (100) before oblique (110), at normal width.
+    ($1 in css) && $3 == 100 && $4 < 65536 && $5 != "True" && $6 ~ /^[A-Za-z0-9._+-]+$/ && !seen[$1, $2 > 0]++ {
+      printf "@font-face { font-family: \"Omarchy Font\"; src: local(\"%s\"); font-weight: %d; font-style: %s; }\n", $6, css[$1], ($2 > 0 ? "italic" : "normal")
+    }'
+}
+
 # What the settings ask for: the Omarchy font, the terminal's font size, and the
 # template Omarchy rendered, with its corners.
 build_css() {
@@ -179,11 +199,12 @@ build_css() {
       font=${font%%,*}
     fi
     font=${font//[[:cntrl:]\"\\<>\{\}\;]/}
+    font_faces "$font"
     cat <<CSS
 :root, body {
   --omarchy-font: "${font:-monospace}";
-  --font-family: var(--omarchy-font), TwemojiFlags, Twemoji, "Noto Color Emoji", monospace !important;
-  --font-family-mono: var(--omarchy-font), monospace !important;
+  --font-family: "Omarchy Font", var(--omarchy-font), TwemojiFlags, Twemoji, "Noto Color Emoji", monospace !important;
+  --font-family-mono: "Omarchy Font", var(--omarchy-font), monospace !important;
 }
 /* Text set in a fixed family, apart from emoji and icon fonts. */
 html, body, button, input, textarea, select { font-family: var(--font-family); }

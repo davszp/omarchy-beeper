@@ -10,6 +10,8 @@ follow `omarchy theme set` and `omarchy font set` live. Beeper itself is not mod
 - **Skin.** `themed/beeper.css.tpl` maps Beeper's colour variables to the theme. Omarchy renders it on each switch.
 - **Font size.** Messages are set at the font size of Omarchy's default terminal (Alacritty, foot, Ghostty or Kitty). Beeper's
   own zoom (Ctrl +, Ctrl -, Ctrl 0) goes on top of that.
+- **Font.** Omarchy's font is asked for by the exact names of its files, because a running app does not notice when
+  Omarchy changes its font rule. Variable fonts have no such names: some of them show only after Beeper restarts.
 - **Live.** A systemd path unit runs `beeper-omarchy sync` the moment the theme changes, and the `font-set` hook when the
   font does. It saves the CSS as Beeper's `custom.css` and
   puts it into the running app through Chromium's remote control, if you allowed that (see Security).

@@ -1,0 +1,29 @@
+#!/bin/bash
+# A font switch in a running Beeper must look like a fresh start with that font,
+# also when Omarchy's fontconfig rule changes under it: test/font [out dir] [font] [other font]
+[[ -n ${B:-} ]] || exec "$(dirname "$0")/isolated" "$(readlink -f "$0")" "$@"
+OUT=${1:-/tmp} from=${2:-JetBrainsMono Nerd Font} to=${3:-Space Mono} fail=0
+[[ -n $(fc-list ":family=$from") && -n $(fc-list ":family=$to") ]] || { echo "skip: needs '$from' and '$to'"; exit 0; }
+rule() { # what omarchy-font-set writes
+  mkdir -p "$XDG_CONFIG_HOME/fontconfig"
+  cat >"$XDG_CONFIG_HOME/fontconfig/fonts.conf" <<X
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig><match target="pattern"><test name="family" qual="any"><string>monospace</string></test>
+<edit name="family" mode="prepend_first" binding="strong"><string>$1</string></edit></match></fontconfig>
+X
+}
+# Only the buttons and text: the picture above them moves.
+shot() { sleep 1; xdotool mousemove 1 1; import -window root -crop 330x150+560+765 +repage "$OUT/font-$1.png"; }
+same() { [[ $(magick compare -metric AE "$OUT/font-$1.png" "$OUT/font-$2.png" null: 2>&1 | awk '{ print int($1) }') -lt 50 ]] && echo same || echo different; }
+check() { if [[ $2 == "$3" ]]; then echo "ok   $1 ($2)"; else echo "FAIL $1: got '$2', want '$3'"; fail=1; fi; }
+begin() { beeper-omarchy start; sleep 6; beeper-omarchy open; sleep 2; }
+mkdir -p "$XDG_CONFIG_HOME/omarchy"
+echo '{"bar":{"layout":{"right":[{"id":"io.github.davszp.beeper","liveTheming":true,"followTheme":false}]}}}' >"$XDG_CONFIG_HOME/omarchy/shell.json"
+echo '{"launch_app_minimized": true}' >"$XDG_CONFIG_HOME/BeeperTexts/config.json"
+rule "$from"; begin; shot before
+rule "$to"; beeper-omarchy sync "$to"; shot live
+beeper-omarchy quit; sleep 2; begin; shot fresh
+check "the two fonts look different" "$(same before fresh)" different
+check "a live switch looks like a fresh start" "$(same live fresh)" same
+exit $fail
