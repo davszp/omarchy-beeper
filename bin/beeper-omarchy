@@ -18,7 +18,8 @@ set -uo pipefail
 
 RUNTIME=${XDG_RUNTIME_DIR:-/run/user/$UID}
 THEME_CSS=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/theme/beeper.css
-CUSTOM_CSS=${XDG_CONFIG_HOME:-$HOME/.config}/BeeperTexts/custom.css
+CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
+CUSTOM_CSS=$CONFIG/BeeperTexts/custom.css
 TRAY_CACHE=$RUNTIME/beeper-omarchy.tray
 MARK="/* beeper-omarchy: generated, edits are overwritten */"
 
@@ -91,9 +92,43 @@ corner_radius() {
   echo "$radius"
 }
 
-# The template Omarchy rendered, with the font and corners in front.
+# The bar widget's "Follow terminal font size" setting; on unless switched off.
+follows_terminal_size() {
+  ! jq -e 'any(.. | objects | select(.id? == "io.github.davszp.beeper"); .followTerminalFontSize == false)' "$CONFIG/omarchy/shell.json" >/dev/null 2>&1
+}
+
+# The font size, in points, of the terminal set as Omarchy's default. Each falls
+# back to the size that terminal uses when its config names none.
+terminal_font_size() {
+  local size="" default=""
+
+  case "$(omarchy-default-terminal 2>/dev/null)" in
+    ghostty)
+      default=12
+      size=$(ghostty +show-config 2>/dev/null | sed -n 's/^font-size = //p' | tail -n1)
+      ;;
+    foot)
+      default=8
+      size=$(sed -n 's/^[[:space:]]*font[[:space:]]*=[^,]*:size=\([0-9.]\+\).*/\1/p' "$CONFIG/foot/foot.ini" 2>/dev/null | tail -n1)
+      ;;
+    kitty)
+      default=11
+      size=$(sed -n 's/^[[:space:]]*font_size[[:space:]]\+\([0-9.]\+\).*/\1/p' "$CONFIG/kitty/kitty.conf" 2>/dev/null | tail -n1)
+      ;;
+    alacritty)
+      default=11.25
+      size=$(awk '/^[[:space:]]*\[/ { font = /^[[:space:]]*\[font\]/ } (font && /^[[:space:]]*size[[:space:]]*=/) || /^[[:space:]]*font\.size[[:space:]]*=/ { sub(/#.*/, ""); sub(/.*=[[:space:]]*/, ""); print $1 }' "$CONFIG/alacritty/alacritty.toml" 2>/dev/null | tail -n1)
+      ;;
+    *) return 1 ;;
+  esac
+
+  [[ $size =~ ^[0-9]+(\.[0-9]*)?$ ]] || size=$default
+  echo "$size"
+}
+
+# The template Omarchy rendered, with the font, its size and corners in front.
 build_css() {
-  local font=${1:-} radius
+  local font=${1:-} radius size
 
   [[ -f $THEME_CSS ]] || return 1
   # A theme without one of the colors leaves its placeholder unresolved. Keep
@@ -112,6 +147,11 @@ build_css() {
 
   echo "$MARK"
   echo ":root { --omarchy-font: \"${font:-monospace}\"; --omarchy-radius: ${radius}px; }"
+  if follows_terminal_size && size=$(terminal_font_size); then
+    # A point is 4/3 px. Beeper sizes everything from this value, and sets
+    # messages and chat names at 0.8125 of it.
+    awk -v pt="$size" 'BEGIN { printf ":root { --custom-font-size: %.2fpx !important; }\n", pt * 4 / 3 / 0.8125 }'
+  fi
   if (( radius == 0 )); then
     # Avatars, status dots, spinners, badges and switches stay round.
     echo '*:not([class*="vatar"], [class*="vatar"] *, [class*="ot" i][class*="module__"], [class*="pinner"], [class*="Toggle-module"], [class*="adge"]) { border-radius: 0 !important; }'

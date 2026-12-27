@@ -26,6 +26,20 @@ for name in old-bone tokyo-night catppuccin-latte white retro-82 gruvbox; do
   sleep .3; import -window root -crop 330x620+560+300 +repage "$OUT/shot-$name.png"
 done
 beeper-omarchy sync "Liberation Mono"; sleep .3; import -window root -crop 330x620+560+300 +repage "$OUT/shot-font.png"
+C=$XDG_CONFIG_HOME; mkdir -p "$C"/{alacritty,foot,ghostty,kitty,omarchy}
+size() { # <terminal> <desktop id> <expected points, or none>
+  echo "$2" >"$C/xdg-terminals.list"; beeper-omarchy sync
+  local want=""; [[ $3 == none ]] || want="custom-font-size: $(awk "BEGIN { printf \"%.2f\", $3 * 4 / 3 / 0.8125 }")"
+  check "$1 at $3" "$(grep -o 'custom-font-size: [0-9.]*' "$C/BeeperTexts/custom.css")" "$want"
+}
+G=com.mitchellh.ghostty.desktop
+size "ghostty, no config" $G 12; echo "font-size = 9" >"$C/ghostty/config"; size ghostty $G 9
+echo "font-size = 12" >"$C/ghostty/config"; size "ghostty, its default" $G 12
+size "foot, no config" foot.desktop 8; echo "font=JetBrainsMono Nerd Font:size=9.5" >"$C/foot/foot.ini"; size foot foot.desktop 9.5
+size "kitty, no config" kitty.desktop 11; echo "font_size        10.0" >"$C/kitty/kitty.conf"; size kitty kitty.desktop 10
+size "alacritty, no config" Alacritty.desktop 11.25
+printf '[window]\nsize = 99\n[font]\nsize = 13 # pt\n[font.normal]\nfamily = "x"\n' >"$C/alacritty/alacritty.toml"; size alacritty Alacritty.desktop 13
+echo '{"bar":{"layout":{"right":[{"id":"io.github.davszp.beeper","followTerminalFontSize":false}]}}}' >"$C/omarchy/shell.json"; size "switched off" Alacritty.desktop none
 check "custom.css saved" "$(head -c 21 "$XDG_CONFIG_HOME/BeeperTexts/custom.css")" "/* beeper-omarchy: ge"
 check "no debugging port" "$(ss -Hltn | grep -vc 23373)" 0
 check "one Beeper" "$(pgrep -xc beepertexts | awk '{print ($1>0)}')" 1

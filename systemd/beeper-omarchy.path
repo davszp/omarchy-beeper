@@ -1,10 +1,17 @@
 [Unit]
-Description=Retint Beeper as soon as the Omarchy theme changes
+Description=Update Beeper as soon as the Omarchy theme or the terminal font size changes
 
 # Omarchy writes the name right after it swaps the theme in. Its theme-set hook
 # runs last, over a second later, when the rest of the desktop has changed.
 [Path]
 PathChanged=%h/.local/state/omarchy/current/theme.name
+# The default terminal, its font size, and the bar widget's settings.
+PathChanged=%h/.config/xdg-terminals.list
+PathChanged=%h/.config/alacritty/alacritty.toml
+PathChanged=%h/.config/foot/foot.ini
+PathChanged=%h/.config/ghostty/config
+PathChanged=%h/.config/kitty/kitty.conf
+PathChanged=%h/.config/omarchy/shell.json
 
 [Install]
 WantedBy=default.target

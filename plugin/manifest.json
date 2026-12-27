@@ -6,17 +6,35 @@
   "author": "david",
   "license": "MIT",
   "description": "Opens Beeper instantly, with a dot on the icon while messages are unread.",
-  "kinds": ["bar-widget"],
-  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
   "barWidget": {
     "displayName": "Beeper",
     "description": "Open Beeper, and see when messages are unread",
     "category": "Utilities",
     "allowMultiple": false,
     "defaultSection": "right",
-    "defaults": { "icon": "󰍡" },
+    "defaults": {
+      "icon": "󰍡",
+      "followTerminalFontSize": true
+    },
     "schema": [
-      { "key": "icon", "type": "string", "label": "Bar icon", "defaultValue": "󰍡" }
+      {
+        "key": "icon",
+        "type": "string",
+        "label": "Bar icon",
+        "defaultValue": "󰍡"
+      },
+      {
+        "key": "followTerminalFontSize",
+        "type": "boolean",
+        "label": "Follow terminal font size",
+        "defaultValue": true
+      }
     ]
   }
 }

@@ -15,6 +15,9 @@ follow `omarchy theme set` and `omarchy font set` live. Beeper itself is not mod
 
 Nothing stays running apart from Beeper. Live theming needs a Beeper that was started by `beeper-omarchy`.
 
+- **Font size.** Messages are set at the font size of Omarchy's default terminal (Alacritty, foot, Ghostty or Kitty). Switch
+  that off with "Follow terminal font size" in the bar widget's settings. Beeper's own zoom
+  (Ctrl +, Ctrl -, Ctrl 0) goes on top of that.
 - **Bar.** `plugin/` is a bar widget. A dot shows while messages are unread, read from the tooltip of Beeper's tray icon.
   Left click opens Beeper, right click offers Open and Quit.
 
