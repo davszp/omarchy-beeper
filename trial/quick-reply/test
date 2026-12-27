@@ -27,7 +27,7 @@ check() { if [[ $2 == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: got '$2'
 cards() { omarchy-shell notifications count; }
 mkdir -p "$HOME/.config/BeeperTexts" "$HOME/.config/omarchy"; beeper=$HOME/.config/BeeperTexts/config.json; bar=$HOME/.config/omarchy/shell.json
 put() { echo "$1" >"$2.new"; mv "$2.new" "$2"; }   # as the shell and Beeper save
-put '{"keybindings":{}}' "$beeper"; put '{"bar":{"right":[{"id":"io.github.davszp.beeper"}]}}' "$bar"
+put '{"keybindings":{}}' "$beeper"; put '{"bar":{"right":[{"id":"io.github.davszp.beeper","messageNotifications":true}]}}' "$bar"
 qr start; sleep 1; xdotool mousemove 300 500 click 1; sleep .3
 check "nothing by itself" "$(state .current)/$(cards)" "/0"
 qr message maya >/dev/null; sleep .8; check "a message shows a card" "$(cards)" 1; grim "$OUT/reply-1-card.png"
@@ -55,14 +55,18 @@ put '{"keybindings":{"SEND_MESSAGE":{"keys":["Control+Enter"]}}}' "$beeper"; che
 xdotool key --clearmodifiers ctrl+a; xdotool type "one"; key Return; xdotool type "two"; sleep .2; check "Enter is then a new line" "$(state .text)" $'one\ntwo'; grim "$OUT/reply-4-ctrl.png"
 key ctrl+Return; check "and Ctrl + Enter sends" "$(state '.last[1]')" $'tom:me:one\ntwo'
 put '{"keybindings":{"SEND_MESSAGE":{"keys":["ctrl+enter"],"disabled":true}}}' "$beeper"; check "switched off in Beeper: Enter" "$(keys)" enter
-put '{"bar":{"right":[{"id":"io.github.davszp.beeper","replyLikeBeeper":false,"replySendKey":"alt+s"}]}}' "$bar"; check "your own key" "$(keys)" alt+s
+put '{"bar":{"right":[{"id":"io.github.davszp.beeper","messageNotifications":true,"replyLikeBeeper":false,"replySendKey":"alt+s"}]}}' "$bar"; check "your own key" "$(keys)" alt+s
 qr open tom >/dev/null; sleep .4; xdotool type "three"; key alt+s; check "sends too" "$(state '.last[1]')" "tom:me:three"
 put '{ broken' "$bar"; put '{ broken' "$beeper"; check "unreadable settings: Enter" "$(keys)" enter
 key Escape
+put '{"bar":{"right":[{"id":"io.github.davszp.beeper","messageNotifications":true}]}}' "$bar"; sleep .3
 for _ in 1 2 3; do t=$(date +%s%N); qr open tom >/dev/null; echo "open $(( ($(date +%s%N) - t) / 1000000 )) ms"; done
 grep -hE 'WARN|ERROR' "$XDG_RUNTIME_DIR/beeper-quick-reply/log" | grep -vE 'outside of the config|qt.qpa|portal|yprland' | sort | uniq -c | head
 cp "$B/log" "$OUT/reply-shell.log"; cp "$XDG_RUNTIME_DIR/beeper-quick-reply/log" "$OUT/reply.log"; cp "$B/sway.log" "$OUT/reply-sway.log"
 for _ in 1 2 3; do key Escape; qr message maya >/dev/null; sleep .5; key super+comma; sleep .4; done
+key Escape; qr message maya >/dev/null; sleep .5; qr open tom >/dev/null; sleep .3
+put '{"bar":{"right":[{"id":"io.github.davszp.beeper"}]}}' "$bar"; sleep .8; check "switched off: field and cards go" "$(state .current)/$(cards)" "/0"
+check "and nothing comes or opens" "$(qr message maya) $(qr open tom) $(cards)" "off off 0"
 grep -oE '(HEARD|WAITED) .*' "$XDG_RUNTIME_DIR/beeper-quick-reply/log" | tr '\n' ' '; echo
 qr stop; qr start; sleep 1; check "starts again straight after a stop" "$(state .waiting)" 0
 qr stop; check "stop leaves nothing" "$(ls -d "$XDG_RUNTIME_DIR/beeper-quick-reply" 2>/dev/null)" ""

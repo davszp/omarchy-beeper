@@ -24,6 +24,7 @@
       "followFont": true,
       "followTerminalFontSize": true,
       "showUnreadDot": true,
+      "messageNotifications": false,
       "replyLikeBeeper": true,
       "replySendKey": "enter"
     },
@@ -57,6 +58,12 @@
         "type": "boolean",
         "label": "Show unread dot",
         "defaultValue": true
+      },
+      {
+        "key": "messageNotifications",
+        "type": "boolean",
+        "label": "Message notifications",
+        "defaultValue": false
       },
       {
         "key": "replyLikeBeeper",

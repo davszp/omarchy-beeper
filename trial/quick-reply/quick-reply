@@ -20,7 +20,12 @@ case "${1:-start}" in
     cp -r "$shell/Commons" "$shell/Ui" "$run/"
     cp -r "$here"/*.qml "$here/faces" "$here/../../plugin/SendKey.js" "$run/"
     setsid -f quickshell -n -p "$run" >"$run/log" 2>&1 </dev/null
-    for _ in {1..50}; do running && { echo "Started. The first message comes in 3 seconds: press Super + , to reply."; exit; }; sleep .1; done
+    for _ in {1..50}; do
+      running || { sleep .1; continue; }
+      if [[ $(call isEnabled) == true ]]; then echo "Started. The first message comes in 3 seconds: press Super + , to reply."
+      else echo "Started, but Message notifications are off: right-click Beeper in the bar to switch them on."; fi
+      exit
+    done
     echo "Did not start, see $run/log" >&2; exit 1
     ;;
   message | open) running || { echo "Not running" >&2; exit 1; }; call "$1" "${2:-}" ;;

@@ -37,7 +37,21 @@ Scope {
   readonly property string config: Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config"
   readonly property WatchedFile shellConfig: WatchedFile { path: root.config + "/omarchy/shell.json" }
   readonly property WatchedFile beeperConfig: WatchedFile { path: root.config + "/BeeperTexts/config.json" }
-  readonly property var sendKeys: SendKey.choose(SendKey.entry(SendKey.parse(shellConfig.text)), beeperConfig.text)
+  readonly property var settings: SendKey.entry(SendKey.parse(shellConfig.text)) || {}
+  // Off unless switched on there: no cards, and nothing to reply to.
+  readonly property bool enabled: settings.messageNotifications === true
+  onEnabledChanged: {
+    if (enabled) return
+    close()
+    for (var id in chats) if (chats[id].unread > 0) read(id)
+    revision++
+  }
+  function read(id) {
+    Quickshell.execDetached(["omarchy-notification-dismiss", heading(chats[id])])
+    chats[id].unread = 0
+    chats[id].card = 0
+  }
+  readonly property var sendKeys: SendKey.choose(settings, beeperConfig.text)
 
   readonly property var chat: { revision; return chats[current] || null }
   readonly property int waiting: {
@@ -56,6 +70,7 @@ Scope {
   function incoming(id) {
     var c = chats[id]
     if (!c) return "no such chat"
+    if (!enabled) return "off"
     c.messages = c.messages.concat([{ mine: false, text: c.lines[c.next % c.lines.length] }])
     c.next++
     c.at = Date.now()
@@ -101,11 +116,10 @@ Scope {
   function open(id) {
     var c = chats[id]
     if (!c) return "no such chat"
+    if (!enabled) return "off"
     if (!current) monitor = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : Quickshell.screens[0].name
     if (current && current !== id) chats[current].draft = field.text
-    if (c.unread > 0) Quickshell.execDetached(["omarchy-notification-dismiss", heading(c)])
-    c.unread = 0
-    c.card = 0
+    if (c.unread > 0) read(id)
     sentTo = ""
     current = id
     revision++
@@ -160,6 +174,7 @@ Scope {
     function message(id: string): string { return root.incoming(id || "maya") }
     function open(id: string): string { return root.open(id) }
     function latest(): string { var id = root.newest(true) || root.newest(false); return id ? root.open(id) : "none" }
+    function isEnabled(): bool { return root.enabled }
     function state(): string {
       return JSON.stringify({ current: root.current, focus: field.activeFocus, text: field.text, waited: root.waited, sendKeys: root.sendKeys, waiting: root.waiting, sentTo: root.sentTo,
         last: Object.keys(root.chats).map(function(id) { var m = root.chats[id].messages; return id + ":" + (m.length ? (m[m.length - 1].mine ? "me:" : "") + m[m.length - 1].text : "") }) })

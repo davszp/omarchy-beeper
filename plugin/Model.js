@@ -19,12 +19,14 @@ function tooltip(running, count) {
   return count > 0 ? "Beeper: " + count + " unread" : "Beeper"
 }
 
-// The switches in the settings panel. All are on unless switched off. Keep
-// the manifest's schema the same.
+// The switches in the settings panel, on unless switched off or marked `off`.
+// The last one only shows with message notifications. Keep the manifest's
+// schema the same.
 var settings = [
   { key: "followTheme", label: "Theme colors", description: "Match the Omarchy theme" },
   { key: "followFont", label: "Font", description: "Use the Omarchy font" },
   { key: "followTerminalFontSize", label: "Font size", description: "Match the default terminal" },
   { key: "showUnreadDot", label: "Unread dot", description: "Mark unread messages in the bar" },
+  { key: "messageNotifications", label: "Message notifications", description: "Message cards with quick reply", off: true },
   { key: "replyLikeBeeper", label: "Quick reply sends like Beeper", description: "" }
 ]

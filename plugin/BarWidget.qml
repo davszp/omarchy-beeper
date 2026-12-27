@@ -29,13 +29,16 @@ Panel {
   readonly property WatchedFile beeperConfig: WatchedFile {
     path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/BeeperTexts/config.json"
   }
-  readonly property bool ownSendKey: !isOn("replyLikeBeeper")
+  readonly property bool notifies: isOn("messageNotifications")
+  readonly property int switchCount: Model.settings.length - (notifies ? 0 : 1)
+  readonly property bool ownSendKey: notifies && !isOn("replyLikeBeeper")
   readonly property string sendKey: SendKey.label(SendKey.choose(settings, beeperConfig.text)[0])
   property bool recording: false
   property string recordingProblem: ""
 
   // The settings first, your own send key if you have one, then Open and Quit.
-  readonly property int rowCount: Model.settings.length + (ownSendKey ? 1 : 0) + 2
+  onRowCountChanged: cursor = Math.min(cursor, rowCount - 1)
+  readonly property int rowCount: switchCount + (ownSendKey ? 1 : 0) + 2
   property int cursor: -1
 
   function run(action) {
@@ -43,7 +46,10 @@ Panel {
     Quickshell.execDetached([command, action])
   }
 
-  function isOn(key) { return setting(key, true) !== false }
+  function isOn(key) {
+    var row = Model.settings.find(s => s.key === key)
+    return row && row.off ? setting(key, false) === true : setting(key, true) !== false
+  }
 
   // Saved in shell.json, which beeper-omarchy watches to update Beeper.
   function toggleSetting(key) { return save(key, !isOn(key)) }
@@ -76,7 +82,7 @@ Panel {
 
   function activateCursor() {
     if (cursor < 0) return
-    if (cursor < Model.settings.length) toggleSetting(Model.settings[cursor].key)
+    if (cursor < switchCount) toggleSetting(Model.settings[cursor].key)
     else if (cursor === rowCount - 2) run("open")
     else if (cursor === rowCount - 1) { if (running) run("quit") }
     else recording = true
@@ -160,6 +166,7 @@ Panel {
               required property var modelData
               required property int index
               width: column.width
+              visible: index < root.switchCount
               label: modelData.label
               description: root.describe(modelData)
               checked: root.isOn(modelData.key)
@@ -177,8 +184,8 @@ Panel {
             bordered: true
             text: !root.recording ? "Send with " + root.sendKey + "  (change)"
                   : root.recordingProblem || "Press the new key, Esc cancels"
-            hasCursor: root.cursor === Model.settings.length
-            onHovered: function (over) { if (over) root.cursor = Model.settings.length }
+            hasCursor: root.cursor === root.switchCount
+            onHovered: function (over) { if (over) root.cursor = root.switchCount }
             onClicked: root.recording = true
 
             // Done when the key is let go: a held Enter would start it again.

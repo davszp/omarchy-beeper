@@ -32,13 +32,14 @@ call test enter; check "others are kept" "$(saved)" '{"followTheme":true,"showUn
 sleep .3; grim "$OUT/panel-off.png"
 key() { xdotool key --clearmodifiers "$@"; sleep .3; }
 own() { saved | jq -r '"\(.replyLikeBeeper) \(.replySendKey)"'; }
-xdotool mousemove 5 690; key Down; key Return; check "your own send key" "$(own)" "false null"
+xdotool mousemove 5 690; key Down; key Return; check "notifications are off until switched on" "$(saved | jq -r .messageNotifications)" true
+key Down; key Return; check "your own send key" "$(own)" "false null"
 key Down; key Return; grim "$OUT/panel-record.png"; key x; check "a letter alone is refused" "$(own)" "false null"; grim "$OUT/panel-refused.png"
 key ctrl+Return; check "the keys pressed are saved" "$(own)" "false ctrl+enter"; grim "$OUT/panel-own.png"
 key Return; key Escape; check "Esc keeps it, and the panel open" "$(own) $(grep -oE 'OPEN (true|false)' "$B/log" | tail -1)" "false ctrl+enter OPEN true"
 key Up; key Return; check "back to Beeper's" "$(own)" "true ctrl+enter"
-check "down to Open" "$(call test move 0 1)" 5; check "right to Quit" "$(call test move 1 0)" 6; check "stays" "$(call test move 0 1)" 6
-check "up from Quit" "$(call test move 0 -1)" 4; call test move 0 1 >/dev/null; call test enter; sleep .5
+check "down to Open" "$(call test move 0 1)" 6; check "right to Quit" "$(call test move 1 0)" 7; check "stays" "$(call test move 0 1)" 7
+check "up from Quit" "$(call test move 0 -1)" 5; call test move 0 1 >/dev/null; call test enter; sleep .5
 check "Open runs the command" "$(cat "$B/commands")" open
 check "and closes the panel" "$(grep -oE 'OPEN (true|false)' "$B/log" | tail -1)" "OPEN false"
 grep -E 'WARN|ERROR' "$B/log" | grep -vE 'outside of the config|qt.qpa|portal' | head -8
